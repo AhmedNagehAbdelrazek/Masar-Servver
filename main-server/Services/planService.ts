@@ -1,10 +1,19 @@
 // @ts-nocheck
-import { SubscriptionPlan, PaymentMethod, DriverSubscription } from '../Models';
+import { SubscriptionPlan, PaymentMethod, DriverSubscription, UploadedImage } from '../Models';
 import { Op, fn, col } from 'sequelize';
 import { ApiErrors } from '../utils/ApiError';
 import { REDIS_KEYS, CACHE_TTL } from '../utils/redisKeys';
 import { getKey, setKey, deleteKey } from '../config/redis';
 import auditService from './auditService';
+import toAbsoluteMediaUrl from '../utils/mediaUrl';
+
+// Uploaded images are referenced by the dashboard after POST /upload returns
+// { id, url } — same pattern as driver_subscriptions.screenshot_id.
+const PLAN_IMAGE_INCLUDE = [{
+  model: UploadedImage,
+  as: 'image',
+  attributes: ['id', 'url'],
+}];
 
 function toPlanDTO(plan) {
   const dto = {
@@ -19,6 +28,14 @@ function toPlanDTO(plan) {
     free_offer: plan.isFree ? plan.freeOffer || null : null,
   };
   if (plan.isActive !== undefined) dto.is_active = plan.isActive;
+  const image = plan.image || (plan.imageId ? { id: plan.imageId, url: null } : null);
+  if (image) {
+    dto.image_id = image.id;
+    dto.image_url = image.url ? toAbsoluteMediaUrl(image.url) : null;
+  } else {
+    dto.image_id = null;
+    dto.image_url = null;
+  }
   return dto;
 }
 
@@ -69,6 +86,7 @@ async function getActivePlans() {
 
   const plans = await SubscriptionPlan.findAll({
     where: { isActive: true, isFree: false },
+    include: PLAN_IMAGE_INCLUDE,
     order: [['createdat', 'ASC']],
   });
 
@@ -96,7 +114,7 @@ async function getActivePaymentMethods() {
  */
 async function listPlans() {
   const [plans, activeCounts] = await Promise.all([
-    SubscriptionPlan.findAll({ order: [['createdat', 'ASC']] }),
+    SubscriptionPlan.findAll({ include: PLAN_IMAGE_INCLUDE, order: [['createdat', 'ASC']] }),
     DriverSubscription.findAll({
       attributes: ['planId', [fn('COUNT', col('id')), 'count']],
       where: { status: 'active' },
@@ -127,9 +145,16 @@ async function ensureSingleFreePlan({ isFree, excludeId = null }) {
   }
 }
 
+// Validates an uploaded-image reference for a plan (404 when missing).
+async function assertPlanImageExists(imageId) {
+  const image = await UploadedImage.findByPk(imageId, { attributes: ['id'] });
+  if (!image) throw ApiErrors.notFound('UPLOADED_IMAGE_NOT_FOUND');
+}
+
 async function getFreePlan() {
   const plan = await SubscriptionPlan.findOne({
     where: { isFree: true },
+    include: PLAN_IMAGE_INCLUDE,
     order: [['isActive', 'DESC'], ['createdat', 'ASC']],
   });
   if (!plan) throw ApiErrors.notFound('FREE_PLAN_NOT_FOUND');
@@ -149,6 +174,11 @@ async function createPlan(data, actorId) {
   const isFree = Boolean(data.is_free);
   await ensureSingleFreePlan({ isFree });
 
+  const imageId = data.image_id === undefined || data.image_id === null || data.image_id === ''
+    ? null
+    : Number(data.image_id);
+  if (imageId !== null) await assertPlanImageExists(imageId);
+
   const plan = await SubscriptionPlan.create({
     name: data.name,
     periodDays: data.period_days,
@@ -159,18 +189,21 @@ async function createPlan(data, actorId) {
     isFree,
     freeOffer: isFree ? data.free_offer : null,
     isActive: true,
+    imageId,
   });
+
+  const created = await SubscriptionPlan.findByPk(plan.id, { include: PLAN_IMAGE_INCLUDE });
 
   auditMutation({
     action: 'plan.create',
     actorId,
     resourceType: 'subscription_plan',
     resourceId: plan.id,
-    payload: toPlanDTO(plan),
+    payload: toPlanDTO(created),
   });
   await invalidatePlansCache();
 
-  return toPlanDTO(plan);
+  return toPlanDTO(created);
 }
 
 async function updatePlan(planId, data, actorId) {
@@ -190,19 +223,27 @@ async function updatePlan(planId, data, actorId) {
   if (data.is_free !== undefined) plan.isFree = isFree;
   if (data.free_offer !== undefined) plan.freeOffer = isFree ? data.free_offer : null;
   if (data.is_active !== undefined) plan.isActive = willBeActive;
+  if (data.image_id !== undefined) {
+    // null/'' clears the image; a number must reference an existing upload.
+    const imageId = data.image_id === null || data.image_id === '' ? null : Number(data.image_id);
+    if (imageId !== null) await assertPlanImageExists(imageId);
+    plan.imageId = imageId;
+  }
 
   await plan.save();
+
+  const saved = await SubscriptionPlan.findByPk(plan.id, { include: PLAN_IMAGE_INCLUDE });
 
   auditMutation({
     action: 'plan.update',
     actorId,
     resourceType: 'subscription_plan',
     resourceId: plan.id,
-    payload: toPlanDTO(plan),
+    payload: toPlanDTO(saved),
   });
   await invalidatePlansCache();
 
-  return toPlanDTO(plan);
+  return toPlanDTO(saved);
 }
 
 async function deactivatePlan(planId, actorId) {

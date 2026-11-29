@@ -1,4 +1,4 @@
-import { body, param, ValidationChain } from 'express-validator';
+import { body, param, query, ValidationChain } from 'express-validator';
 import V from '../../config/messages/validation-keys';
 
 export const createSubscriptionValidation: ValidationChain[] = [
@@ -23,6 +23,16 @@ export const subscriptionIdValidation: ValidationChain[] = [
   param('subscription_id').isUUID().withMessage(V.SUBSCRIPTION_ID_MUST_BE_A_VALID_UUID),
 ];
 
+export const driverSubscriptionsParamValidation: ValidationChain[] = [
+  param('driver_id').isUUID().withMessage(V.DRIVER_ID_MUST_BE_A_VALID_UUID),
+];
+
+export const listSubscriptionsQueryValidation: ValidationChain[] = [
+  query('user_id')
+    .optional({ nullable: true })
+    .isUUID().withMessage(V.USER_ID_MUST_BE_A_VALID_UUID),
+];
+
 export const rejectSubscriptionValidation: ValidationChain[] = [
   param('subscription_id').isUUID().withMessage(V.SUBSCRIPTION_ID_MUST_BE_A_VALID_UUID),
   body('reason')
@@ -34,18 +44,22 @@ export const rejectSubscriptionValidation: ValidationChain[] = [
 
 
 
-const _exported = { createSubscriptionValidation, subscriptionIdValidation, rejectSubscriptionValidation };
+const _exported = { createSubscriptionValidation, subscriptionIdValidation, driverSubscriptionsParamValidation, listSubscriptionsQueryValidation, rejectSubscriptionValidation };
 export default _exported;
 
 // CommonJS interop
 // @ts-ignore
 if (typeof module !== 'undefined' && module.exports) {
   // @ts-ignore
-  module.exports = { createSubscriptionValidation, subscriptionIdValidation, rejectSubscriptionValidation };
+  module.exports = { createSubscriptionValidation, subscriptionIdValidation, driverSubscriptionsParamValidation, listSubscriptionsQueryValidation, rejectSubscriptionValidation };
   // @ts-ignore
   module.exports.createSubscriptionValidation = createSubscriptionValidation;
   // @ts-ignore
   module.exports.subscriptionIdValidation = subscriptionIdValidation;
+  // @ts-ignore
+  module.exports.driverSubscriptionsParamValidation = driverSubscriptionsParamValidation;
+  // @ts-ignore
+  module.exports.listSubscriptionsQueryValidation = listSubscriptionsQueryValidation;
   // @ts-ignore
   module.exports.rejectSubscriptionValidation = rejectSubscriptionValidation;
   // @ts-ignore

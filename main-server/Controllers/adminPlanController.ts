@@ -92,9 +92,16 @@ const permanentlyDeletePaymentMethod = catchAsync(async (req: Request, res: Resp
 });
 
 const listPendingSubscriptions = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const { status, sort } = req.query as { status?: string; sort?: string };
-  const pending = await (subscriptionService as unknown as { listPending: (opts: unknown) => Promise<unknown> }).listPending({ status, sort });
+  const { status, sort, user_id } = req.query as { status?: string; sort?: string; user_id?: string };
+  const pending = await (subscriptionService as unknown as { listPending: (opts: unknown) => Promise<unknown> }).listPending({ status, sort, user_id });
   successResponse(res, { pending });
+});
+
+const listDriverSubscriptions = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { driver_id } = req.params as { driver_id: string };
+  const { status, sort } = req.query as { status?: string; sort?: string };
+  const subscriptions = await (subscriptionService as unknown as { listForDriver: (id: string, opts: unknown) => Promise<unknown> }).listForDriver(driver_id, { status, sort });
+  successResponse(res, { subscriptions });
 });
 
 const getSubscriptionStats = catchAsync(async (req: Request, res: Response): Promise<void> => {
@@ -137,6 +144,7 @@ export {
   deactivatePaymentMethod,
   permanentlyDeletePaymentMethod,
   listPendingSubscriptions,
+  listDriverSubscriptions,
   getSubscriptionStats,
   getSubscriptionDetail,
   approveSubscription,
@@ -156,6 +164,7 @@ export default {
   deactivatePaymentMethod,
   permanentlyDeletePaymentMethod,
   listPendingSubscriptions,
+  listDriverSubscriptions,
   getSubscriptionStats,
   getSubscriptionDetail,
   approveSubscription,

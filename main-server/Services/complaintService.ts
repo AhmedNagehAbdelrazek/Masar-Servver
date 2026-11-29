@@ -7,6 +7,8 @@ import { parsePagination, buildPagination } from '../utils/pagination';
 import { maskPhone } from '../utils/masking';
 import * as penaltyService from './penaltyService';
 import auditService from './auditService';
+import realtimeService from './realtimeService';
+import notificationService from './notificationService';
 import { daysAgo, percentChange } from '../utils/statChange';
 
 function serializeCreate(complaint) {
@@ -17,6 +19,50 @@ function serializeCreate(complaint) {
     status: complaint.status,
     created_at: complaint.createdat || complaint.createdAt,
   };
+}
+
+/**
+ * Realtime fan-out for complaint changes: the dashboard (role:admin room) and
+ * both parties' user rooms.
+ */
+function emitComplaintUpdate(complaint, event) {
+  const payload = {
+    complaint_id: complaint.id,
+    category: complaint.category,
+    status: complaint.status,
+    booking_id: complaint.bookingId || null,
+    updated_at: complaint.updatedat || complaint.updatedAt,
+  };
+  realtimeService.emitToRole('admin', event, payload);
+  realtimeService.emitToUser(complaint.reporterId, 'complaint:updated', payload);
+  realtimeService.emitToUser(complaint.accusedId, 'complaint:updated', payload);
+  return payload;
+}
+
+/** In-app + push notice to reporter and accused when a complaint is decided. */
+async function notifyComplaintParties(complaint, extraVars = {}) {
+  try {
+    const parties = await User.findAll({
+      where: { id: { [Op.in]: [complaint.reporterId, complaint.accusedId] } },
+      attributes: ['id', 'phone', 'fcmToken', 'locale'],
+    });
+    await Promise.allSettled(
+      parties.map((party) =>
+        notificationService.sendToUser(party, 'COMPLAINT_STATUS_UPDATED', {
+          channels: ['in_app', 'push'],
+          vars: {
+            category: complaint.category,
+            status: complaint.status,
+            resolution: complaint.resolution || '',
+            ...extraVars,
+          },
+          data: { complaint_id: complaint.id, status: complaint.status },
+        })
+      )
+    );
+  } catch (err) {
+    console.warn('[complaintService] party notification failed:', err.message);
+  }
 }
 
 function serializeAdmin(complaint, lastAction = null) {
@@ -174,6 +220,9 @@ async function create(reporterId, data) {
       booking_id: data.booking_id || null,
     },
   });
+
+  // The dashboard follows new complaints live.
+  emitComplaintUpdate(complaint, 'admin:complaint_created');
 
   return { complaint: serializeCreate(complaint), already_filed: false };
 }
@@ -554,6 +603,13 @@ async function resolve(adminId, complaintId, data) {
     });
   }
 
+  emitComplaintUpdate(complaint, 'admin:complaint_updated');
+  setImmediate(() => {
+    notifyComplaintParties(complaint).catch((err) => {
+      console.warn('[complaintService] resolve notification failed:', err.message);
+    });
+  });
+
   return {
     complaint: {
       id: complaint.id,
@@ -587,6 +643,8 @@ async function reopen(adminId, complaintId, reason) {
     reason: reason || 'Reopened by administrator',
     previous_status: previousStatus,
   });
+
+  emitComplaintUpdate(complaint, 'admin:complaint_updated');
 
   return {
     complaint: {
@@ -624,6 +682,13 @@ async function close(adminId, complaintId, data = {}) {
     reason,
     note,
     source: 'admin_close',
+  });
+
+  emitComplaintUpdate(complaint, 'admin:complaint_updated');
+  setImmediate(() => {
+    notifyComplaintParties(complaint).catch((err) => {
+      console.warn('[complaintService] close notification failed:', err.message);
+    });
   });
 
   return {

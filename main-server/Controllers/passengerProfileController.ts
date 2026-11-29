@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import { successResponse } from '../utils/httpResponse';
 import * as passengerProfileService from '../Services/passengerProfileService';
+import * as penaltyService from '../Services/penaltyService';
 import * as homeService from '../Services/homeService';
 import * as auditService from '../Services/auditService';
 
@@ -33,5 +34,23 @@ const getPassengerHome = catchAsync(async (req: Request, res: Response): Promise
   successResponse(res, result);
 });
 
-export { getMyProfile, updateMyProfile, getAccountSummary, getPassengerHome };
-export default { getMyProfile, updateMyProfile, getAccountSummary, getPassengerHome };
+// Passenger alerts screen: penalties list (mirror of GET /driver/penalties).
+const getPenalties = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const result = await (penaltyService as unknown as {
+    listForDriver: (id: string, filters: unknown) => Promise<unknown>;
+  }).listForDriver(String(authReq.user?.id), req.query);
+  successResponse(res, result);
+});
+
+// Passenger account standing (mirror of GET /driver/account-status).
+const getAccountStatus = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const result = await (passengerProfileService as unknown as {
+    getAccountStatus: (id: string) => Promise<unknown>;
+  }).getAccountStatus(String(authReq.user?.id));
+  successResponse(res, result);
+});
+
+export { getMyProfile, updateMyProfile, getAccountSummary, getPassengerHome, getPenalties, getAccountStatus };
+export default { getMyProfile, updateMyProfile, getAccountSummary, getPassengerHome, getPenalties, getAccountStatus };

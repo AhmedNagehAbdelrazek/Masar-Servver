@@ -93,6 +93,11 @@ export const createPlanValidation: ValidationChain[] = [
     .isBoolean().withMessage(V.IS_FREE_MUST_BE_A_BOOLEAN)
     .toBoolean(),
 
+  body('image_id')
+    .optional({ nullable: true })
+    .customSanitizer((value: unknown) => (value === '' ? null : value))
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
+
   body('free_offer')
     .custom(validateFreeOffer)
     .customSanitizer((value: unknown, { req }: Meta) => {
@@ -158,6 +163,11 @@ export const updatePlanValidation: ValidationChain[] = [
     .optional()
     .isBoolean().withMessage('IS_ACTIVE_MUST_BE_A_BOOLEAN')
     .toBoolean(),
+
+  body('image_id')
+    .optional({ nullable: true })
+    .customSanitizer((value: unknown) => (value === '' ? null : value))
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
 ];
 
 export const planIdValidation: ValidationChain[] = [

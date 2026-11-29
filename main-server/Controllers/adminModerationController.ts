@@ -10,6 +10,7 @@ import * as complaintService from '../Services/complaintService';
 import * as penaltyService from '../Services/penaltyService';
 import * as deletionRequestService from '../Services/deletionRequestService';
 import * as adminUserService from '../Services/adminUserService';
+import * as supportTicketService from '../Services/supportTicketService';
 import * as auditService from '../Services/auditService';
 import * as tripEventService from '../Services/tripEventService';
 import { DeletionRequest, User, Trip } from '../Models';
@@ -169,6 +170,48 @@ const permanentlyDeleteUser = catchAsync(async (req: Request, res: Response): Pr
   successResponse(res, result);
 });
 
+const createUser = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const result = await (adminUserService as unknown as {
+    createUser: (actorId: string, payload: unknown) => Promise<{ user: { id: string } }>;
+  }).createUser(String(authReq.user?.id), req.body);
+  (auditService as unknown as { markResource: (res: Response, r: unknown) => void }).markResource(res, { type: 'user', id: result.user.id });
+  successResponse(res, result, 201);
+});
+
+const resetUserPassword = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const { user_id } = req.params as { user_id: string };
+  const result = await (adminUserService as unknown as {
+    adminResetPassword: (actorId: string, id: string, payload: unknown) => Promise<unknown>;
+  }).adminResetPassword(String(authReq.user?.id), user_id, req.body);
+  successResponse(res, result);
+});
+
+const restoreUser = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const { user_id } = req.params as { user_id: string };
+  const result = await (adminUserService as unknown as {
+    restoreUser: (actorId: string, id: string, payload: unknown) => Promise<unknown>;
+  }).restoreUser(String(authReq.user?.id), user_id, req.body);
+  (auditService as unknown as { markResource: (res: Response, r: unknown) => void }).markResource(res, { type: 'user', id: user_id });
+  successResponse(res, result);
+});
+
+// All support tickets of one user (dossier tab). Staff scoping lets us reuse
+// the same serializer/visibility rules as GET /support-tickets.
+const listUserSupportTickets = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const { user_id } = req.params as { user_id: string };
+  const result = await (supportTicketService as unknown as {
+    listTickets: (user: unknown, filters: unknown) => Promise<unknown>;
+  }).listTickets(
+    { id: authReq.user?.id, role: 'admin' },
+    { ...req.query, user_id },
+  );
+  successResponse(res, result);
+});
+
 const listDeletionRequests = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const result = await (deletionRequestService as unknown as {
     listAdmin: (query: unknown) => Promise<unknown>;
@@ -250,5 +293,5 @@ const issuePenalty = catchAsync(async (req: Request, res: Response): Promise<voi
   successResponse(res, result);
 });
 
-export { listComplaints, getComplaintStats, getComplaintDetail, penalizeComplaint, reopenComplaint, closeComplaint, resolveComplaint, listUsers, getUser, updateUserStatus, permanentlyDeleteUser, listDeletionRequests, reviewDeletionRequest, moderateTrip, issuePenalty };
-export default { listComplaints, getComplaintStats, getComplaintDetail, penalizeComplaint, reopenComplaint, closeComplaint, resolveComplaint, listUsers, getUser, updateUserStatus, permanentlyDeleteUser, listDeletionRequests, reviewDeletionRequest, moderateTrip, issuePenalty };
+export { listComplaints, getComplaintStats, getComplaintDetail, penalizeComplaint, reopenComplaint, closeComplaint, resolveComplaint, listUsers, getUser, updateUserStatus, permanentlyDeleteUser, createUser, resetUserPassword, restoreUser, listUserSupportTickets, listDeletionRequests, reviewDeletionRequest, moderateTrip, issuePenalty };
+export default { listComplaints, getComplaintStats, getComplaintDetail, penalizeComplaint, reopenComplaint, closeComplaint, resolveComplaint, listUsers, getUser, updateUserStatus, permanentlyDeleteUser, createUser, resetUserPassword, restoreUser, listUserSupportTickets, listDeletionRequests, reviewDeletionRequest, moderateTrip, issuePenalty };

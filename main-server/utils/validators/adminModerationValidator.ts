@@ -74,6 +74,62 @@ export const deleteAdminUserValidation: ValidationChain[] = [
     .isString().trim().isLength({ max: 500 }).withMessage(V.REASON_MUST_BE_A_STRING_500_CHARACTERS),
 ];
 
+// Dashboard: create a passenger/driver account with an initial password.
+export const createAdminUserValidation: ValidationChain[] = [
+  body('full_name')
+    .trim()
+    .notEmpty().withMessage(V.FULL_NAME_IS_REQUIRED)
+    .isLength({ min: 3, max: 120 }).withMessage(V.FULL_NAME_MUST_BE_3_120_CHARACTERS),
+  body('phone')
+    .trim()
+    .notEmpty().withMessage(V.PHONE_NUMBER_IS_REQUIRED)
+    .matches(/^\+?[0-9]{8,15}$/).withMessage(V.PHONE_NUMBER_MUST_BE_A_VALID_INTERNATIONAL_NUMBER),
+  body('password')
+    .notEmpty().withMessage(V.PASSWORD_IS_REQUIRED)
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/)
+    .withMessage(V.PASSWORD_MUST_BE_AT_LEAST_8_CHARACTERS_WITH_UPPERCASE_LOWERCASE_NUMBER_AND as string),
+  body('role')
+    .notEmpty().withMessage(V.ROLE_IS_REQUIRED)
+    .isIn(['passenger', 'driver']).withMessage(V.ROLE_MUST_BE_PASSENGER_OR_DRIVER),
+  body('email')
+    .optional({ nullable: true, checkFalsy: true })
+    .trim()
+    .isEmail().withMessage(V.EMAIL_MUST_BE_A_VALID_EMAIL_ADDRESS)
+    .normalizeEmail(),
+  body('age')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 18, max: 100 }).withMessage(V.AGE_MUST_BE_AN_INTEGER_BETWEEN_18_AND_100),
+  body('gender')
+    .optional({ nullable: true, checkFalsy: true })
+    .isIn(['male', 'female']).withMessage(V.GENDER_MUST_BE_MALE_OR_FEMALE),
+  body('locale')
+    .optional({ nullable: true, checkFalsy: true })
+    .isIn(['ar', 'en']).withMessage('LOCALE_MUST_BE_AR_OR_EN'),
+  body('reason')
+    .optional()
+    .isString().trim().isLength({ max: 500 }).withMessage(V.REASON_MUST_BE_A_STRING_500_CHARACTERS),
+];
+
+// Dashboard: admin resets another user's password.
+export const adminPasswordResetValidation: ValidationChain[] = [
+  ...adminUserIdValidation,
+  body('new_password')
+    .notEmpty().withMessage(V.NEW_PASSWORD_IS_REQUIRED)
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/)
+    .withMessage(V.PASSWORD_MUST_BE_AT_LEAST_8_CHARACTERS_WITH_UPPERCASE_LOWERCASE_NUMBER_AND as string),
+  body('reason')
+    .optional()
+    .isString().trim().isLength({ max: 500 }).withMessage(V.REASON_MUST_BE_A_STRING_500_CHARACTERS),
+];
+
+// Dashboard: restore a soft-deleted account.
+export const restoreAdminUserValidation: ValidationChain[] = [
+  ...adminUserIdValidation,
+  body('reason')
+    .optional()
+    .isString().trim().isLength({ max: 500 }).withMessage(V.REASON_MUST_BE_A_STRING_500_CHARACTERS),
+];
+
 export const deletionRequestListValidation: ValidationChain[] = [
   query('status')
     .optional()
@@ -122,6 +178,9 @@ const _exported = {
   adminUserIdValidation,
   updateAdminUserValidation,
   deleteAdminUserValidation,
+  createAdminUserValidation,
+  adminPasswordResetValidation,
+  restoreAdminUserValidation,
   deletionRequestListValidation,
   deletionRequestReviewValidation,
   moderateTripValidation,
@@ -139,6 +198,9 @@ if (typeof module !== 'undefined' && module.exports) {
     adminUserIdValidation,
     updateAdminUserValidation,
     deleteAdminUserValidation,
+    createAdminUserValidation,
+    adminPasswordResetValidation,
+    restoreAdminUserValidation,
     deletionRequestListValidation,
     deletionRequestReviewValidation,
     moderateTripValidation,
@@ -155,6 +217,12 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports.updateAdminUserValidation = updateAdminUserValidation;
   // @ts-ignore
   module.exports.deleteAdminUserValidation = deleteAdminUserValidation;
+  // @ts-ignore
+  module.exports.createAdminUserValidation = createAdminUserValidation;
+  // @ts-ignore
+  module.exports.adminPasswordResetValidation = adminPasswordResetValidation;
+  // @ts-ignore
+  module.exports.restoreAdminUserValidation = restoreAdminUserValidation;
   // @ts-ignore
   module.exports.deletionRequestListValidation = deletionRequestListValidation;
   // @ts-ignore

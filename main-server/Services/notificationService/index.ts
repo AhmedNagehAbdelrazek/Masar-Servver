@@ -220,6 +220,26 @@ const TEMPLATES = {
       body: 'Your support ticket has been resolved: {ticket}.',
     },
   },
+  TICKET_STATUS_UPDATED: {
+    ar: {
+      title: 'تحديث على تذكرتك',
+      body: ' أصبحت حالة تذكرة الدعم {ticket}: {status}.',
+    },
+    en: {
+      title: 'Ticket update',
+      body: 'Your support ticket {ticket} is now: {status}.',
+    },
+  },
+  COMPLAINT_STATUS_UPDATED: {
+    ar: {
+      title: 'تحديث على الشكوى',
+      body: 'أصبحت حالة الشكوى ({category}): {status}. {resolution}',
+    },
+    en: {
+      title: 'Complaint update',
+      body: 'Your complaint ({category}) is now: {status}. {resolution}',
+    },
+  },
   ADMIN_VERIFICATION_NEW: {
     ar: {
       title: 'طلب توثيق جديد',

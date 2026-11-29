@@ -35,6 +35,10 @@ export const listTicketsValidation: ValidationChain[] = [
   query('priority')
     .optional()
     .isIn(Object.values(TICKET_PRIORITY)).withMessage(V.PRIORITY_MUST_BE_ONE_OF_LOW_MEDIUM_HIGH_URGENT),
+  // Staff-only dossier filter; ignored for non-staff (service forces own scope).
+  query('user_id')
+    .optional({ nullable: true })
+    .isUUID().withMessage(V.USER_ID_MUST_BE_A_VALID_UUID),
   query('page')
     .optional()
     .isInt({ min: 1 }).withMessage(V.PAGE_MUST_BE_A_POSITIVE_INTEGER),

@@ -185,6 +185,7 @@ import TripEvent from './TripEvent';
 (DriverSubscription as unknown as { belongsTo: (m: unknown, o: unknown) => void }).belongsTo(SubscriptionPlan, { foreignKey: 'plan_id', as: 'plan' });
 (SubscriptionPlan as unknown as { hasMany: (m: unknown, o: unknown) => void }).hasMany(DriverSubscription, { foreignKey: 'plan_id', as: 'subscriptions' });
 (DriverSubscription as unknown as { belongsTo: (m: unknown, o: unknown) => void }).belongsTo(UploadedImage, { foreignKey: 'screenshot_id', as: 'screenshot' });
+(SubscriptionPlan as unknown as { belongsTo: (m: unknown, o: unknown) => void }).belongsTo(UploadedImage, { foreignKey: 'image_id', as: 'image' });
 
 // ===== NOTIFICATION SETTINGS RELATIONS =====
 (User as unknown as { hasMany: (m: unknown, o: unknown) => void }).hasMany(NotificationSetting, { foreignKey: 'user_id', as: 'notificationSettings' });

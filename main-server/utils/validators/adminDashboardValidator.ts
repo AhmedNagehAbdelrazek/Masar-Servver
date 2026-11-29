@@ -100,6 +100,14 @@ export const driverEvaluationsQueryValidation: ValidationChain[] = [
     .withMessage('DIRECTION_MUST_BE_GIVEN_OR_RECEIVED'),
 ];
 
+export const driverComplaintsQueryValidation: ValidationChain[] = [
+  ...paginationQueryValidation,
+  query('direction')
+    .optional()
+    .isIn(['filed', 'against'])
+    .withMessage('DIRECTION_MUST_BE_FILED_OR_AGAINST'),
+];
+
 export const driverTripsQueryValidation: ValidationChain[] = [
   ...paginationQueryValidation,
   query('status')
@@ -136,14 +144,14 @@ export const driverNotificationBodyValidation: ValidationChain[] = [
   body('type').optional().isString().trim().isLength({ max: 40 }).withMessage('VALIDATION_FAILED'),
 ];
 
-const _exported = { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, paginationQueryValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, adminSearchQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation };
+const _exported = { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, paginationQueryValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, driverComplaintsQueryValidation, adminSearchQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation };
 export default _exported;
 
 // CommonJS interop
 // @ts-ignore
 if (typeof module !== 'undefined' && module.exports) {
   // @ts-ignore
-  module.exports = { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, paginationQueryValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation };
+  module.exports = { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, paginationQueryValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, driverComplaintsQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation };
   // @ts-ignore
   module.exports.driverIdParamValidation = driverIdParamValidation;
   // @ts-ignore
@@ -164,6 +172,8 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports.driverTripsQueryValidation = driverTripsQueryValidation;
   // @ts-ignore
   module.exports.driverEvaluationsQueryValidation = driverEvaluationsQueryValidation;
+  // @ts-ignore
+  module.exports.driverComplaintsQueryValidation = driverComplaintsQueryValidation;
   // @ts-ignore
   module.exports.adminSearchQueryValidation = adminSearchQueryValidation;
   // @ts-ignore

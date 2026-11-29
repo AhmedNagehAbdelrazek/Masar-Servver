@@ -482,13 +482,13 @@ All under `/api` (`main-server/Routes/index.ts`):
 | `/api/subscriptions` | subscriptionRoutes | Driver subscriptions (trial, pay, queue, history) |
 | `/api/admin` | adminSubscriptionRoutes + adminModerationRoutes + sosRoutes + adminTripRoutes | Subscription approvals, users/trips moderation, penalties, SOS, read-only trip routes/paths |
 | `/api/admin/verification` | adminVerificationRoutes | Verification queue approve/reject |
-| `/api/admin/dashboard` | adminDashboardRoutes | 19 dashboard endpoints |
+| `/api/admin/dashboard` | adminDashboardRoutes | Dashboard endpoints (incl. per-driver dossier tabs: trips/evaluations/complaints/account-log/car/documents) |
 | `/api/bookings` | bookingRoutes | Passenger bookings (multi-seat, cancel, driver-profile reveal) + pickup edit, booking route view, ride start/end confirmation (passenger **or** trip driver) |
 | `/api/ride-requests` | rideRequestRoutes | Ride-request board + matches |
 | `/api/offers` | offersRoutes | Request offers + attach |
-| `/api/support-tickets` | supportTicketRoutes | Tickets + messages |
+| `/api/support-tickets` | supportTicketRoutes | Tickets + messages (staff can filter by `user_id`; REST replies broadcast `chat:receive`; status changes notify the owner + emit `admin:ticket_*`) |
 | `/api/favorites` | favoriteRoutes | Favorite drivers/routes |
-| `/api/profile/passenger` | profileRoutes | Passenger profile + home |
+| `/api/profile/passenger` | profileRoutes | Passenger profile + home + account standing (`penalties`, `account-status` — the passenger mirror of the driver alerts flow) |
 | `/api/ratings` | ratingRoutes | Bidirectional idempotent ratings (unlocked once the trip starts) |
 | `/api/complaints` | complaintRoutes | Complaints file/list/resolve |
 | `/api/notifications` | notificationRoutes | List / mark-read |
@@ -531,6 +531,8 @@ All under `/api` (`main-server/Routes/index.ts`):
 | 030-trip-actual-path | Recorded path on trips (+`started_at|completed_at`) |
 | 031-trip-location-occurrence | `occurrence_date` + index on `trip_locations` |
 | 032-notification-types | No-op by design (read-path defaults cover the 8 new types) |
+| 033…038 | Later fixes/features (driver-profile national-id fix, trip integrity reminders, passenger ride confirmation, trip map route, trip events, passenger-verification backfill) — see files |
+| 039-plan-image | `subscription_plans.image_id` INT FK → `uploaded_images` (package images; dashboard uploads via POST /upload then references the id) |
 
 ---
 

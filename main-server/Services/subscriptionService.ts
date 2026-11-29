@@ -206,10 +206,12 @@ async function getCurrentSubscription(driverId) {
  * Admin queue: pending requests with masked national ID.
  * The raw national ID is selected on the server but never returned — it is
  * masked before it leaves this service.
+ * `user_id` optionally scopes the queue to one driver (dossier view);
+ * `status: 'all'` disables the status filter entirely.
  */
-async function listPending({ status = SUBSCRIPTION_STATUS.PENDING_APPROVAL, sort = 'newest' } = {}) {
+async function listPending({ status = SUBSCRIPTION_STATUS.PENDING_APPROVAL, sort = 'newest', user_id } = {}) {
   const validStatuses = Object.values(SUBSCRIPTION_STATUS);
-  if (!validStatuses.includes(status)) {
+  if (status !== 'all' && !validStatuses.includes(status)) {
     throw ApiErrors.validation('INVALID_SUBSCRIPTION_STATUS_FILTER');
   }
 
@@ -219,7 +221,10 @@ async function listPending({ status = SUBSCRIPTION_STATUS.PENDING_APPROVAL, sort
       : [['createdat', 'DESC']];
 
   const rows = await DriverSubscription.findAll({
-    where: { status },
+    where: {
+      ...(status !== 'all' ? { status } : {}),
+      ...(user_id ? { driverId: user_id } : {}),
+    },
     include: [
       {
         model: User,
@@ -235,30 +240,47 @@ async function listPending({ status = SUBSCRIPTION_STATUS.PENDING_APPROVAL, sort
     order,
   });
 
-  return rows.map((sub) => {
-    const driver = sub.driver || {};
-    const profile = driver.driverProfile || {};
-    return {
-      subscription_id: sub.id,
-      driver: {
-        id: driver.id,
-        full_name: driver.fullName || null,
-        phone: driver.phone || null,
-        national_id_masked: maskNationalID(profile.nationalID),
-      },
-      plan: {
-        name: sub.plan ? sub.plan.name : sub.planName,
-        cost: sub.plan ? Number(sub.plan.cost) : Number(sub.planCost),
-        is_active: sub.plan ? sub.plan.isActive : null,
-      },
-      payment_method: {
-        name: (sub.paymentMethod && sub.paymentMethod.name) || null,
-      },
-      screenshot_id: sub.screenshotId || null,
-      screenshot_url: toAbsoluteMediaUrl((sub.screenshot && sub.screenshot.url) || null),
-      submitted_at: sub.createdat || sub.createdAt,
-    };
+  return rows.map(mapSubscriptionRow);
+}
+
+/**
+ * Dossier view: every subscription of one driver, newest first, any status
+ * (a driver may hold several active packages at the same time).
+ */
+async function listForDriver(driverId, { status, sort = 'newest' } = {}) {
+  return listPending({
+    ...(status && status !== 'all' ? { status } : { status: 'all' }),
+    sort,
+    user_id: driverId,
   });
+}
+
+function mapSubscriptionRow(sub) {
+  const driver = sub.driver || {};
+  const profile = driver.driverProfile || {};
+  return {
+    subscription_id: sub.id,
+    status: sub.status,
+    driver: {
+      id: driver.id,
+      full_name: driver.fullName || null,
+      phone: driver.phone || null,
+      national_id_masked: maskNationalID(profile.nationalID),
+    },
+    plan: {
+      name: sub.plan ? sub.plan.name : sub.planName,
+      cost: sub.plan ? Number(sub.plan.cost) : Number(sub.planCost),
+      is_active: sub.plan ? sub.plan.isActive : null,
+    },
+    balance: Number(sub.balance),
+    expires_at: sub.expiresAt || null,
+    payment_method: {
+      name: (sub.paymentMethod && sub.paymentMethod.name) || null,
+    },
+    screenshot_id: sub.screenshotId || null,
+    screenshot_url: toAbsoluteMediaUrl((sub.screenshot && sub.screenshot.url) || null),
+    submitted_at: sub.createdat || sub.createdAt,
+  };
 }
 
 /**
@@ -555,11 +577,12 @@ module.exports = {
   getMySubscriptions,
   getCurrentSubscription,
   listPending,
+  listForDriver,
   getStats,
   getDetail,
   approve,
   reject,
   getCurrentActivePlan,
 };
-export { round, maskNationalID, createSubscription, getMySubscriptions, getCurrentSubscription, listPending, getStats, getDetail, approve, reject, getCurrentActivePlan };
+export { round, maskNationalID, createSubscription, getMySubscriptions, getCurrentSubscription, listPending, listForDriver, getStats, getDetail, approve, reject, getCurrentActivePlan };
 export default module.exports;

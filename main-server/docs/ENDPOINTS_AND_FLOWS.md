@@ -323,8 +323,8 @@
 ### [plan-1] GET /api/plans — driver
 **Use:** subscribe / plan-picker screen.
 **Request:** none.
-**Response:** `200 {plans: [{id, name, period_days, percentage_cut, cost, status, features[], is_free, free_offer}]}`.
-**Watch out:** Redis-cached; free auto-assigned plans excluded; active only.
+**Response:** `200 {plans: [{id, name, period_days, percentage_cut, cost, status, features[], is_free, free_offer, image_id, image_url}]}`.
+**Watch out:** Redis-cached; free auto-assigned plans excluded; active only; `image_url` is absolute (`null` when the plan has no image); images are set on the admin side via `[asub-2]`/`[asub-3]` `image_id` (upload through `[auth-19]` first).
 
 ### [dash-1] GET /api/driver/dashboard — driver
 **Use:** driver dashboard load (stats, schedules, recent bookings).
@@ -509,6 +509,18 @@
 **Request:** none.
 **Response:** `200 {passenger{id, full_name, rating}, next_booking{booking_id, reference_code, status, payment_status, seat_numbers, agreed_fare, pickup, dropoff_*, trip{full details incl. addresses/lat/lng, stops/waypoints, attributes, instructions, route}, driver, vehicle}|null, last_searched_trips[5], last_trips[5]}`.
 **Watch out:** never cached; sweeps expired trips first. `last_trips` rows include full booking fields (`reference_code`, `payment_status`, seat numbers, pickup/dropoff/cancellation/completion timestamps) plus the same full `trip`, `driver` and `vehicle` blocks as `next_booking`.
+
+### [profile-5] GET /api/profile/passenger/penalties — passenger
+**Use:** passenger alerts screen — the mirror of `[driver-5]`.
+**Request:** query `{active ("true"|"false"), page, limit}`.
+**Response:** `200 {data: [{id, type ("warning"|"suspension"|"ban"), reason, starts_at, ends_at, is_appealed, enforcement_state}], pagination}`.
+**Watch out:** `active=true` filters to penalties inside their starts_at/ends_at window; `enforcement_state` mirrors `users.status`.
+
+### [profile-6] GET /api/profile/passenger/account-status — passenger
+**Use:** passenger account standing — the mirror of `[driver-13]`.
+**Request:** none.
+**Response:** `200 {status, verification_status, is_verified, is_suspended, is_banned, suspension_details{reason, starts_at, ends_at}|null, active_penalties[{id, type, reason, created_at, expires_at}], is_deletion_requested, can_delete, can_logout}`.
+**Watch out:** `404` unknown user; drivers get `403` (they use `[driver-13]`).
 
 ### [rate-1] POST /api/ratings — passenger, driver
 **Use:** rate the other party (both directions). Works **anytime after the trip starts** (`in_progress|ongoing|completed|abandoned`) — the passenger does not need to have tapped "end ride" and the driver does not need to complete the trip first.
@@ -791,6 +803,42 @@ A temp-stopped (suspended) driver keeps **read-only** access (bookings, earnings
 **Response:** `200 {data: [{reservation_id, reference_code, driver{id, name}|null, passenger{id, name}|null, trip{id, origin, destination, departure_time}|null, seats_booked, price, currency, status}], pagination}`.
 **Watch out:** invalid status values are silently ignored (no filter).
 
+### [admin-20] POST /api/admin/users — admin
+**Use:** dashboard creates a passenger or driver account (name, phone, initial password).
+**Request:** body `{full_name* (3-120), phone*, password* (8+ incl. upper/lower/number/special), role* ("passenger"|"driver"), email?, age? (18-100), gender? ("male"|"female"), locale? ("ar"|"en"), reason?}`.
+**Response:** `201 {user: {…shapeUser}, created_by}`.
+**Watch out:** `409` duplicate phone/email; `422` validation envelope; creates the profile placeholder exactly like self-registration (PassengerProfile/DriverProfile) and initializes notification settings; audited (`user.created`).
+
+### [admin-21] POST /api/admin/users/:user_id/password — admin
+**Use:** admin resets another user's password.
+**Request:** params `{user_id}`; body `{new_password* (same rule), reason?}`.
+**Response:** `200 {user: {id, role}, message: "PASSWORD_RESET_SUCCESSFULLY"}`.
+**Watch out:** target must be passenger/driver and not the caller (`403 USE_YOUR_OWN_CHANGE_PASSWORD_ENDPOINT_FOR_YOUR_ACCOUNT` for self); refresh tokens + live sessions revoked; audited.
+
+### [admin-22] POST /api/admin/users/:user_id/restore — admin
+**Use:** bring back a soft-deleted account (approved/pending deletion request).
+**Request:** params `{user_id}`; body `{reason?}`.
+**Response:** `200 {user: {…shapeUser}, message: "ACCOUNT_RESTORED_SUCCESSFULLY"}`.
+**Watch out:** `409 ACCOUNT_IS_NOT_DELETED` when there is no active deletion request; cancels the DeletionRequest (status `cancelled`), sets users.status active, closes open suspension/ban penalties, sends `ACCOUNT_REACTIVATED`; audited.
+
+### [admin-23] GET /api/admin/users/:user_id/support-tickets — admin
+**Use:** dossier tab — every support ticket opened by a specific user (all statuses).
+**Request:** params `{user_id}`; query `{status ("open"|"in_progress"|"resolved"|"closed"), priority ("low"|"medium"|"high"|"urgent"), page, limit}`.
+**Response:** `200 {data: [ticket DTO — same shape as [support-2]], pagination}`.
+**Watch out:** —.
+
+### [admin-24] GET /api/admin/dashboard/drivers/:driver_id/complaints — admin
+**Use:** dossier tab — complaints filed by or against a driver (passengers already had this via the per-passenger route).
+**Request:** params `{driver_id}`; query `{direction ("filed"|"against"), page, limit}`.
+**Response:** `200 {data: [{id, complaint_no, direction, other_party{id, full_name}, reason, description, trip{id, route}|null, status, created_at}], pagination}`.
+**Watch out:** `404 DRIVER_NOT_FOUND` for non-drivers.
+
+### [admin-25] GET /api/admin/subscriptions/drivers/:driver_id — admin
+**Use:** dossier tab — every subscription of one driver across all statuses (drivers may hold several active packages).
+**Request:** params `{driver_id}`; query `{status (optional; omitted = all), sort ("oldest"|"newest")}`.
+**Response:** `200 {subscriptions: [same row shape as [asub-9] + status, balance, expires_at]}`.
+**Watch out:** declared before `[asub-9]`-style `:subscription_id` routes so `drivers` is not captured as an id.
+
 ### [mod-1] GET /api/admin/complaints — admin
 **Use:** moderation queue (status/category filters).
 **Request:** query `{status ("open"|"reviewing"|"resolved"|"dismissed"), category ("no_show"|"lateness"|"misconduct"|"fraud"|"safety"|"overcharging"|"other"), page, limit}`.
@@ -830,20 +878,20 @@ A temp-stopped (suspended) driver keeps **read-only** access (bookings, earnings
 ### [asub-1] GET /api/admin/plans — admin
 **Use:** admin plans screen (includes inactive).
 **Request:** none.
-**Response:** `200 {plans: [{id, name, period_days, percentage_cut, cost, status, features[], is_free, free_offer, is_active}]}`.
-**Watch out:** driver catalog (`[plan-1]`) hides free/inactive instead.
+**Response:** `200 {plans: [{id, name, period_days, percentage_cut, cost, status, features[], is_free, free_offer, is_active, image_id, image_url}]}`.
+**Watch out:** driver catalog (`[plan-1]`) hides free/inactive instead; `image_url` is absolute or null.
 
 ### [asub-2] POST /api/admin/plans — admin
 **Use:** create a subscription plan.
-**Request:** body `{name* (≤100), period_days* (≥1), percentage_cut (0–100), cost (≥0), status ("most_requested"|"frequent"|"popular"|null), features (string[] ≤200 each), is_free (bool), free_offer ({type: "trips"|"credit", value > 0}, required if is_free)}`.
+**Request:** body `{name* (≤100), period_days* (≥1), percentage_cut (0–100), cost (≥0), status ("most_requested"|"frequent"|"popular"|null), features (string[] ≤200 each), is_free (bool), free_offer ({type: "trips"|"credit", value > 0}, required if is_free), image_id? (uploaded_images id — upload via [auth-19] first; null/'')}`.
 **Response:** `201 {plan: {...}}`.
-**Watch out:** `409` on a second active free plan; invalidates plans cache; audited.
+**Watch out:** `409` on a second active free plan; `404 UPLOADED_IMAGE_NOT_FOUND` for an unknown `image_id`; invalidates plans cache; audited.
 
 ### [asub-3] PUT /api/admin/plans/:plan_id — admin
-**Use:** edit plan pricing/badge/features/free-offer.
-**Request:** params `{plan_id}`; body `{same fields as asub-2, all optional}`.
+**Use:** edit plan pricing/badge/features/free-offer/image.
+**Request:** params `{plan_id}`; body `{same fields as asub-2, all optional; image_id accepts null/'' to clear}`.
 **Response:** `200 {plan: {...}}`.
-**Watch out:** `404` missing; same single-free-plan `409`; audited.
+**Watch out:** `404` missing (plan or image); same single-free-plan `409`; audited.
 
 ### [asub-4] DELETE /api/admin/plans/:plan_id — admin
 **Use:** soft-deactivate a plan (no new subscriptions).
@@ -876,10 +924,10 @@ A temp-stopped (suspended) driver keeps **read-only** access (bookings, earnings
 **Watch out:** `404` missing.
 
 ### [asub-9] GET /api/admin/subscriptions/pending — admin
-**Use:** payment-request review queue (masked national IDs).
-**Request:** query `{status (default pending_approval), sort ("oldest"|"newest")}` (no express-validator; invalid status throws).
-**Response:** `200 {pending: [{subscription_id, driver{id, full_name, phone, national_id_masked}, plan{name, cost, is_active}, payment_method{name}, screenshot_id, screenshot_url, submitted_at}]}`.
-**Watch out:** —.
+**Use:** payment-request review queue (masked national IDs); also the generic admin subscription list when filtered.
+**Request:** query `{status ("all"|"pending_approval"|"active"|"rejected"|"cancelled"|"expired", default pending_approval), user_id? (UUID — scope to one driver), sort ("oldest"|"newest")}`.
+**Response:** `200 {pending: [{subscription_id, status, driver{id, full_name, phone, national_id_masked}, plan{name, cost, is_active}, balance, expires_at, payment_method{name}, screenshot_id, screenshot_url, submitted_at}]}`.
+**Watch out:** `status=all` disables the filter; `user_id` powers the dossier subscriptions tab (`[admin-25]` is the dedicated route).
 
 ### [asub-10] POST /api/admin/subscriptions/:subscription_id/approve — admin
 **Use:** approve a subscription (activates, credits balance, merges same-plan renewals).
@@ -960,6 +1008,7 @@ A temp-stopped (suspended) driver keeps **read-only** access (bookings, earnings
 **Watch out:** `404` if `booking_id` is unknown.
 
 ### [support-2] GET /api/support-tickets — passenger, driver, admin, support, moderator
+**Use:** own tickets (paginated). Staff may scope the list to one user with `user_id` (dossier view).
 **Use:** ticket list screens (staff see all; users see own).
 **Request:** query `{status ("open"|"in_progress"|"resolved"|"closed"), priority, page, limit}`.
 **Response:** `200 {data: [ticket without messages], pagination}`.
@@ -1122,6 +1171,10 @@ Connect with the access token (`auth: {token}`), always emit **with an ack callb
 - **[sock-34] `admin:ticket_assign`** (client→server, admin/support/moderator) `{support_ticket_id*, agent_id*}` → ack. Agent takes a ticket and auto-joins its room.
 - **[sock-35] `admin:ticket_resolve`** (client→server, admin/support/moderator) `{support_ticket_id*, solution?}` → resolves + notifies owner.
 - **[sock-36] `admin:driver_online`** (server→client, admin feed) `{driver_id, lat: null, lng: null, timestamp}`.
+- **[sock-37] `admin:complaint_created`** (server→client, admin room) `{complaint_id, category, status, booking_id, updated_at}` — dashboard refetches the complaints list/stats without polling.
+- **[sock-38] `admin:complaint_updated`** (server→client, admin room; also on `user:{reporter}` + `user:{accused}` as `complaint:updated`) `{complaint_id, category, status, booking_id, updated_at}` — emitted on resolve/dismiss/reopen/close (`[mod-2]`, close, reopen). Decisions also notify both parties in-app (`COMPLAINT_STATUS_UPDATED`).
+- **[sock-39] `admin:ticket_created`** (server→client, admin room) — full ticket DTO; new ticket for the dashboard.
+- **[sock-40] `admin:ticket_updated`** (server→client, admin room + `support:{id}` as `support:updated` + `user:{owner}` as `support:updated`) `{ticket_id, reference_code, status, priority, assigned_to, resolution_notes, updated_at}` — emitted from REST triage/status changes `[support-4]`/`[support-5]`; status changes notify the owner (`TICKET_RESOLVED` on resolve, `TICKET_STATUS_UPDATED` otherwise). REST replies `[support-6]` now also broadcast `chat:receive` to `support:{id}` with the same shape as `[sock-6]`.
 
 ---
 
@@ -1202,6 +1255,6 @@ Running late: `[book-8]` → counterparty notified → history `[book-9]`. Never
 
 ## Key index
 
-REST: `auth-1..21` (§1) · `trip-1..20`, `seat-1..2`, `maps-1..2`, `vehicle-1..2`, `verif-1..3`, `plan-1`, `dash-1` (§2) · `book-1..9`, `ride-1..7`, `offer-1..2`, `fav-1..6`, `profile-1..4`, `rate-1` (§3) · `driver-1..17`, `sub-1..3`, `pay-1..5` (§4) · `admin-1..19`, `mod-1..6`, `asub-1..11`, `aver-1..5`, `atrip-1..2`, `sos-1..3`, `support-1..6`, `complain-1` (§5) · `chat-1..2`, `notif-1..2`, `notifset-1..4` (§6).
+REST: `auth-1..21` (§1) · `trip-1..20`, `seat-1..2`, `maps-1..2`, `vehicle-1..2`, `verif-1..3`, `plan-1`, `dash-1` (§2) · `book-1..9`, `ride-1..7`, `offer-1..2`, `fav-1..6`, `profile-1..6`, `rate-1` (§3) · `driver-1..17`, `sub-1..3`, `pay-1..5` (§4) · `admin-1..25`, `mod-1..6`, `asub-1..11`, `aver-1..5`, `atrip-1..2`, `sos-1..3`, `support-1..6`, `complain-1` (§5) · `chat-1..2`, `notif-1..2`, `notifset-1..4` (§6).
 Sockets: `sock-1..8` chat · `sock-9..12` notifications · `sock-13..17` SOS · `sock-18..27` tracking · `sock-28..36` presence/enforcement/misc (§7).
 Flows F1–F20 above. Total: 167 REST + 36 socket events.

@@ -103,6 +103,12 @@ const getDriverEvaluations = catchAsync(async (req: Request, res: Response): Pro
   successResponse(res, result);
 });
 
+const listDriverComplaints = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { driver_id } = req.params as { driver_id: string };
+  const result = await (adminDashboardService as unknown as { listDriverComplaints: (id: string, q: unknown) => Promise<unknown> }).listDriverComplaints(driver_id, req.query);
+  successResponse(res, result);
+});
+
 const getAccountLog = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { driver_id } = req.params as { driver_id: string };
   successResponse(res, await (adminDashboardService as unknown as { getAccountLog: (id: string) => Promise<unknown> }).getAccountLog(driver_id));
@@ -202,6 +208,7 @@ export {
   getDriverOverview,
   listDriverTrips,
   getDriverEvaluations,
+  listDriverComplaints,
   getAccountLog,
   getCarDetails,
   getDocuments,
@@ -228,6 +235,7 @@ export default {
   getDriverOverview,
   listDriverTrips,
   getDriverEvaluations,
+  listDriverComplaints,
   getAccountLog,
   getCarDetails,
   getDocuments,

@@ -5,7 +5,7 @@ import { roleGuard } from '../middlewares/roleGuard';
 import validate from '../middlewares/validatorMiddleware';
 import * as c from '../Controllers/adminPlanController';
 import { createPlanValidation, updatePlanValidation, planIdValidation, createPaymentMethodValidation, updatePaymentMethodValidation, paymentMethodIdValidation, } from '../utils/validators/planValidator';
-import { subscriptionIdValidation, rejectSubscriptionValidation, } from '../utils/validators/subscriptionValidator';
+import { subscriptionIdValidation, rejectSubscriptionValidation, driverSubscriptionsParamValidation, listSubscriptionsQueryValidation, } from '../utils/validators/subscriptionValidator';
 
 const admin = [protect, roleGuard(['admin'])];
 
@@ -27,7 +27,11 @@ router.delete('/payment-methods/:method_id', ...admin, ...paymentMethodIdValidat
 
 // ===== Subscription admin workflow (US2) =====
 router.get('/subscriptions/stats', ...admin, c.getSubscriptionStats);
-router.get('/subscriptions/pending', ...admin, c.listPendingSubscriptions);
+router.get('/subscriptions/pending', ...admin, ...listSubscriptionsQueryValidation, validate, c.listPendingSubscriptions);
+// Dossier view: every subscription of one driver (any status). MUST stay
+// declared before /subscriptions/:subscription_id so "drivers" is not
+// captured as an id.
+router.get('/subscriptions/drivers/:driver_id', ...admin, ...driverSubscriptionsParamValidation, validate, c.listDriverSubscriptions);
 router.get('/subscriptions/:subscription_id', ...admin, ...subscriptionIdValidation, validate, c.getSubscriptionDetail);
 router.post('/subscriptions/:subscription_id/approve', ...admin, ...subscriptionIdValidation, validate, c.approveSubscription);
 router.post('/subscriptions/:subscription_id/reject', ...admin, ...rejectSubscriptionValidation, validate, c.rejectSubscription);

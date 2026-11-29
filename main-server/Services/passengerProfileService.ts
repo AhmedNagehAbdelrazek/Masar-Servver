@@ -2,8 +2,9 @@
 import { Op } from 'sequelize';
 import { User, PassengerProfile, Penalty, Complaint } from '../Models';
 import { ApiErrors } from '../utils/ApiError';
-import { PENALTY_TYPES, VERIFICATION_STATUS } from '../config/constants';
+import { PENALTY_TYPES, USER_STATUS, VERIFICATION_STATUS } from '../config/constants';
 import auditService from './auditService';
+import { hasPendingRequest } from './deletionRequestService';
 
 function serializeProfile(profile) {
   return {
@@ -157,6 +158,54 @@ async function getAccountSummary(passengerId) {
   return { account_summary: summary };
 }
 
-module.exports = { getMyProfile, updateMyProfile, getAccountSummary };
-export { getMyProfile, updateMyProfile, getAccountSummary };
+/**
+ * Account standing overview for passengers — mirrors
+ * driverProfileService.getAccountStatus so the mobile app can render the
+ * same "alerts / account status" screen for both roles.
+ */
+async function getAccountStatus(passengerId) {
+  const user = await User.findByPk(passengerId);
+  if (!user) throw ApiErrors.notFound('USER_NOT_FOUND');
+
+  const now = new Date();
+  const activePenalties = await Penalty.findAll({
+    where: {
+      userId: passengerId,
+      startsAt: { [Op.lte]: now },
+      [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: now } }],
+    },
+    order: [['createdat', 'DESC']],
+  });
+
+  const hasDeletionRequest = await hasPendingRequest(passengerId);
+  const suspension = activePenalties.find((p) => p.type === PENALTY_TYPES.SUSPENSION);
+
+  return {
+    status: user.status,
+    verification_status: user.verificationStatus,
+    is_verified: user.isVerified === true,
+    is_suspended: user.status === USER_STATUS.SUSPENDED,
+    is_banned: user.status === USER_STATUS.BANNED,
+    suspension_details: suspension
+      ? {
+          reason: suspension.reason,
+          starts_at: suspension.startsAt,
+          ends_at: suspension.endsAt,
+        }
+      : null,
+    active_penalties: activePenalties.map((p) => ({
+      id: p.id,
+      type: p.type,
+      reason: p.reason,
+      created_at: p.createdat || p.createdAt || null,
+      expires_at: p.endsAt || null,
+    })),
+    is_deletion_requested: hasDeletionRequest,
+    can_delete: user.status !== USER_STATUS.BANNED && !hasDeletionRequest,
+    can_logout: true,
+  };
+}
+
+module.exports = { getMyProfile, updateMyProfile, getAccountSummary, getAccountStatus };
+export { getMyProfile, updateMyProfile, getAccountSummary, getAccountStatus };
 export default module.exports;

@@ -12,10 +12,14 @@ import {
   adminUserIdValidation,
   updateAdminUserValidation,
   deleteAdminUserValidation,
+  createAdminUserValidation,
+  adminPasswordResetValidation,
+  restoreAdminUserValidation,
   deletionRequestListValidation,
   deletionRequestReviewValidation,
   moderateTripValidation,
 } from '../utils/validators/adminModerationValidator';
+import { listTicketsValidation } from '../utils/validators/supportTicketValidator';
 
 const complaintId = [param('complaint_id').isUUID().withMessage('COMPLAINT_ID_MUST_BE_A_VALID_UUID')];
 const reopenBody = [body('reason').optional({ nullable: true }).isString().trim().isLength({ max: 2000 })];
@@ -31,9 +35,14 @@ router.put('/complaints/:complaint_id', protect, roleGuard(['admin']), ...resolv
 
 // Users (admin only)
 router.get('/users', protect, roleGuard(['admin']), ...adminUserListValidation, validate, c.listUsers);
+// Static segments must be declared before /users/:user_id.
+router.post('/users', protect, roleGuard(['admin']), ...createAdminUserValidation, validate, c.createUser);
 router.get('/users/:user_id', protect, roleGuard(['admin']), ...adminUserIdValidation, validate, c.getUser);
 router.put('/users/:user_id', protect, roleGuard(['admin']), ...updateAdminUserValidation, validate, c.updateUserStatus);
 router.delete('/users/:user_id', protect, roleGuard(['admin']), ...deleteAdminUserValidation, validate, c.permanentlyDeleteUser);
+router.post('/users/:user_id/password', protect, roleGuard(['admin']), ...adminPasswordResetValidation, validate, c.resetUserPassword);
+router.post('/users/:user_id/restore', protect, roleGuard(['admin']), ...restoreAdminUserValidation, validate, c.restoreUser);
+router.get('/users/:user_id/support-tickets', protect, roleGuard(['admin']), ...adminUserIdValidation, ...listTicketsValidation, validate, c.listUserSupportTickets);
 
 // Account deletion requests (admin review queue)
 router.get('/deletion-requests', protect, roleGuard(['admin']), ...deletionRequestListValidation, validate, c.listDeletionRequests);

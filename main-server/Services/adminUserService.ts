@@ -1,14 +1,16 @@
 // @ts-nocheck
 import { Op } from 'sequelize';
+import bcrypt from 'bcrypt';
 import {
   DeletionRequest,
   DriverProfile,
   PassengerProfile,
+  Penalty,
   User,
   Vehicle,
 } from '../Models';
 import { ApiErrors } from '../utils/ApiError';
-import { DEV_PHONES, USER_STATUS, VERIFICATION_STATUS } from '../config/constants';
+import { DEV_PHONES, USER_STATUS, VERIFICATION_STATUS, PENALTY_TYPES } from '../config/constants';
 import { codes } from '../config/phoneCodes';
 import { findByCountryCode, validatePhone } from '../utils/phoneValidator';
 import { redis } from '../config/redis';
@@ -20,8 +22,11 @@ import * as devAccountService from './devAccountService';
 import { blockAccountInventory } from './accountBlockingService';
 import { revoke } from './enforcementService';
 
+const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || '12', 10) || 12;
 const DELETION_STATUSES = ['pending', 'approved'];
 const EDITABLE_ROLES = ['passenger', 'driver'];
+// Mirrors the self-registration password rule (authValidator).
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
 
 function dateValue(user) {
   return user.createdAt ?? user.createdat ?? null;
@@ -50,8 +55,9 @@ function shapeUser(user, extras = {}) {
     can_change_role: canChangeRole(user),
     role_locked_reason: roleLockedReason(user),
     is_dev_account: DEV_PHONES.includes(user.phone),
-    can_delete: DEV_PHONES.includes(user.phone)
-      || (canChangeRole(user) && EDITABLE_ROLES.includes(user.role)),
+    // Verified accounts are deletable too (soft delete); only staff roles,
+    // self-deletion and dev-account handling have their own paths.
+    can_delete: DEV_PHONES.includes(user.phone) || EDITABLE_ROLES.includes(user.role),
     created_at: dateValue(user),
     last_login_at: user.lastLoginAt ?? null,
     ...extras,
@@ -135,6 +141,7 @@ async function getUser(userId) {
     user: shapeUser(user, {
       ...extras,
       is_deleted: deleted,
+      can_restore: deleted && EDITABLE_ROLES.includes(user.role),
       ...(deleted
         ? { can_change_role: false, can_delete: false, role_locked_reason: 'ACCOUNT_IS_DELETED' }
         : {}),
@@ -481,17 +488,288 @@ async function deleteUser(actorId, userId, payload = {}) {
     return { ...result, mode: 'permanent' };
   }
 
-  if (!canChangeRole(user)) {
-    throw ApiErrors.forbidden('VERIFIED_ACCOUNTS_CANNOT_BE_DELETED');
-  }
+  // Verified accounts are deletable as well — deletion is a soft delete
+  // (status banned + approved DeletionRequest) and reversible via
+  // restoreUser, so the previous VERIFIED_ACCOUNTS_CANNOT_BE_DELETED guard
+  // is intentionally gone.
 
   return softDeleteUser(actorId, user, payload.reason);
+}
+
+/**
+ * Dashboard: create a passenger or driver account. The dashboard user
+ * supplies name, phone and an initial password; profiles get placeholder
+ * rows exactly like self-registration does.
+ */
+async function createUser(actorId, payload = {}) {
+  const role = String(payload.role || '').trim();
+  if (!EDITABLE_ROLES.includes(role)) {
+    throw ApiErrors.validation('ROLE_MUST_BE_PASSENGER_OR_DRIVER');
+  }
+
+  const fullName = payload.full_name == null ? '' : String(payload.full_name).trim();
+  if (!fullName) throw ApiErrors.validation('FULL_NAME_IS_REQUIRED');
+
+  const password = String(payload.password || '');
+  if (!PASSWORD_REGEX.test(password)) {
+    throw ApiErrors.validation('PASSWORD_MUST_BE_AT_LEAST_8_CHARACTERS_WITH_UPPERCASE_LOWERCASE_NUMBER_AND');
+  }
+
+  const normalized = normalizePhone(payload.phone, payload.country_code || 'JO');
+  const existing = await User.findOne({ where: { phone: normalized.phone }, attributes: ['id'] });
+  if (existing) throw ApiErrors.conflict('PHONE_NUMBER_IS_ALREADY_REGISTERED');
+
+  const email = normalizeEmail(payload.email);
+  if (email) {
+    const emailOwner = await User.findOne({ where: { email }, attributes: ['id'] });
+    if (emailOwner) throw ApiErrors.conflict('EMAIL_ALREADY_IN_USE');
+  }
+
+  const age = payload.age == null || payload.age === '' ? null : Number(payload.age);
+  if (age != null && (!Number.isFinite(age) || age < 10 || age > 120)) {
+    throw ApiErrors.validation('AGE_MUST_BE_BETWEEN_10_AND_120');
+  }
+
+  const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+
+  const user = await User.create({
+    fullName,
+    phone: normalized.phone,
+    countryCode: normalized.countryCode,
+    role,
+    passwordHash,
+    email,
+    age,
+    gender: payload.gender || null,
+    locale: payload.locale || 'ar',
+    status: USER_STATUS.ACTIVE,
+  });
+
+  try {
+    const { initializeDefaults } = require('./notificationSettingService');
+    await initializeDefaults(user.id);
+  } catch (err) {
+    console.warn('[adminUserService] notification settings init failed:', err.message);
+  }
+
+  if (role === 'passenger') {
+    try {
+      await PassengerProfile.findOrCreate({
+        where: { passengerId: user.id },
+        defaults: { passengerId: user.id },
+      });
+    } catch (err) {
+      console.warn('[adminUserService] passenger profile placeholder failed:', err.message);
+    }
+  } else {
+    try {
+      await DriverProfile.findOrCreate({
+        where: { driverId: user.id },
+        defaults: { driverId: user.id },
+      });
+    } catch (err) {
+      console.warn('[adminUserService] driver profile placeholder failed:', err.message);
+    }
+  }
+
+  try {
+    await notificationService.sendToUser(user, 'ADMIN_NOTICE', {
+      channels: ['in_app'],
+      vars: {
+        title: 'تم إنشاء حسابك',
+        body: `تم إنشاء حسابك على مسار من قبل الإدارة. يمكنك تسجيل الدخول برقمك ورمز المرور.`,
+      },
+      data: { created_by: actorId, role },
+    });
+  } catch (err) {
+    console.warn('[adminUserService] welcome notification failed:', err.message);
+  }
+
+  auditService.track({
+    action: 'user.created',
+    resourceType: 'user',
+    resourceId: user.id,
+    resourceLabel: user.phone,
+    actorId,
+    actorType: 'admin',
+    payload: { role, full_name: fullName },
+  });
+
+  await adminAuditService.record({
+    actorId,
+    userId: user.id,
+    action: 'account_created',
+    before: null,
+    after: { role, phone: normalized.phone },
+    reason: payload.reason || null,
+    source: 'admin_user_create',
+  });
+
+  const extras = await profileFlags(user.id);
+  return {
+    user: shapeUser(user, extras),
+    created_by: actorId,
+  };
+}
+
+/**
+ * Dashboard: reset another user's password. Target must be a passenger or
+ * driver (admins use their own change-password endpoint). All live sessions
+ * of the target are revoked so old tokens stop working.
+ */
+async function adminResetPassword(actorId, userId, payload = {}) {
+  const user = await User.findByPk(userId);
+  if (!user) throw ApiErrors.notFound('USER_NOT_FOUND');
+  if (await hasActiveDeletion(user.id)) throw ApiErrors.notFound('USER_NOT_FOUND');
+  if (user.id === actorId) {
+    throw ApiErrors.forbidden('USE_YOUR_OWN_CHANGE_PASSWORD_ENDPOINT_FOR_YOUR_ACCOUNT');
+  }
+  if (!EDITABLE_ROLES.includes(user.role)) {
+    throw ApiErrors.forbidden('ONLY_PASSENGER_OR_DRIVER_PASSWORDS_CAN_BE_RESET');
+  }
+
+  const newPassword = String(payload.new_password || '');
+  if (!PASSWORD_REGEX.test(newPassword)) {
+    throw ApiErrors.validation('PASSWORD_MUST_BE_AT_LEAST_8_CHARACTERS_WITH_UPPERCASE_LOWERCASE_NUMBER_AND');
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  await user.update({ passwordHash });
+
+  await revokeRefreshTokens(user.id);
+  try {
+    await revokeUserSessions(user.id);
+  } catch (err) {
+    console.warn('[adminUserService] session revocation failed:', err.message);
+  }
+
+  try {
+    await notificationService.sendToUser(user, 'ADMIN_NOTICE', {
+      channels: ['in_app'],
+      vars: {
+        title: 'تم تغيير رمز المرور',
+        body: 'تم تغيير رمز المرور الخاص بحسابك من قبل الإدارة.',
+      },
+      data: { reset_by: actorId },
+    });
+  } catch (err) {
+    console.warn('[adminUserService] password notification failed:', err.message);
+  }
+
+  auditService.track({
+    action: 'user.password_reset',
+    resourceType: 'user',
+    resourceId: user.id,
+    resourceLabel: user.phone,
+    actorId,
+    actorType: 'admin',
+    payload: { reason: payload.reason || null },
+  });
+
+  await adminAuditService.record({
+    actorId,
+    userId: user.id,
+    action: 'password_reset',
+    before: null,
+    after: { password_reset: true },
+    reason: payload.reason || null,
+    source: 'admin_password_reset',
+  });
+
+  return {
+    user: { id: user.id, role: user.role },
+    message: 'PASSWORD_RESET_SUCCESSFULLY',
+  };
+}
+
+/**
+ * Dashboard: bring back a soft-deleted account. Cancels the approved
+ * deletion request (which is what hides the account from listings), closes
+ * the open suspension/ban penalties and reactivates the account.
+ */
+async function restoreUser(actorId, userId, payload = {}) {
+  const user = await User.findByPk(userId);
+  if (!user) throw ApiErrors.notFound('USER_NOT_FOUND');
+
+  const request = await DeletionRequest.findOne({
+    where: { userId: user.id, status: { [Op.in]: DELETION_STATUSES } },
+  });
+  if (!request) throw ApiErrors.conflict('ACCOUNT_IS_NOT_DELETED');
+  if (!EDITABLE_ROLES.includes(user.role)) {
+    throw ApiErrors.forbidden('ONLY_PASSENGER_OR_DRIVER_ACCOUNTS_CAN_BE_RESTORED');
+  }
+
+  const reason = payload.reason || 'Account restored by admin';
+
+  await request.update({
+    status: 'cancelled',
+    reviewNotes: reason,
+    reviewedBy: actorId,
+  });
+
+  await user.update({ status: USER_STATUS.ACTIVE });
+
+  // Close any still-open suspension/ban penalties, mirroring the driver
+  // reactivate flow.
+  try {
+    await Penalty.update(
+      { endsAt: new Date() },
+      {
+        where: {
+          userId: user.id,
+          type: { [Op.in]: [PENALTY_TYPES.SUSPENSION, PENALTY_TYPES.BAN] },
+          endsAt: null,
+        },
+      }
+    );
+  } catch (err) {
+    console.warn('[adminUserService] penalty cleanup failed:', err.message);
+  }
+
+  try {
+    await notificationService.sendToUser(user, 'ACCOUNT_REACTIVATED', {
+      channels: ['in_app', 'push'],
+      vars: {},
+      data: { restored_by: actorId },
+    });
+  } catch (err) {
+    console.warn('[adminUserService] restore notification failed:', err.message);
+  }
+
+  auditService.track({
+    action: 'user.restored',
+    resourceType: 'user',
+    resourceId: user.id,
+    resourceLabel: user.phone,
+    actorId,
+    actorType: 'admin',
+    payload: { reason },
+  });
+
+  await adminAuditService.record({
+    actorId,
+    userId: user.id,
+    action: 'account_restored',
+    before: { status: USER_STATUS.BANNED },
+    after: { status: USER_STATUS.ACTIVE },
+    reason,
+    source: 'admin_user_restore',
+  });
+
+  const extras = await profileFlags(user.id);
+  return {
+    user: shapeUser(user, extras),
+    message: 'ACCOUNT_RESTORED_SUCCESSFULLY',
+  };
 }
 
 export {
   getUser,
   updateUser,
   deleteUser,
+  createUser,
+  adminResetPassword,
+  restoreUser,
   softDeleteUser,
   canChangeRole,
   shapeUser,
@@ -501,6 +779,9 @@ export default {
   getUser,
   updateUser,
   deleteUser,
+  createUser,
+  adminResetPassword,
+  restoreUser,
   softDeleteUser,
   canChangeRole,
   shapeUser,
@@ -509,6 +790,9 @@ module.exports = {
   getUser,
   updateUser,
   deleteUser,
+  createUser,
+  adminResetPassword,
+  restoreUser,
   softDeleteUser,
   canChangeRole,
   shapeUser,

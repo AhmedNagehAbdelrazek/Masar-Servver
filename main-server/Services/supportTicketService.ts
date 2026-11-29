@@ -4,6 +4,7 @@ import { ApiErrors } from '../utils/ApiError';
 import { parsePagination, buildPagination } from '../utils/pagination';
 import auditService from './auditService';
 import notificationService from './notificationService';
+import realtimeService from './realtimeService';
 import { generateReferenceCode } from '../utils/referenceCode';
 import { SupportTicket, SupportTicketMessage, User, Booking } from '../Models';
 import { TICKET_STATUS, TICKET_PRIORITY } from '../config/constants';
@@ -106,6 +107,9 @@ async function createTicket(user, payload) {
     payload: { reference_code: referenceCode, category: ticket.category },
   });
 
+  // The dashboard learns about new tickets without polling.
+  realtimeService.emitToRole('admin', 'admin:ticket_created', serializeTicket(ticket));
+
   setImmediate(() => {
     notifyStaff(ticket).catch((err) => {
       console.warn('[supportTicketService] staff notification failed:', err.message);
@@ -116,12 +120,16 @@ async function createTicket(user, payload) {
 }
 
 async function listTickets(user, filters = {}) {
-  const { status, priority } = filters;
+  const { status, priority, user_id } = filters;
   const { page, limit, offset } = parsePagination(filters);
 
   const where = {};
   if (!isStaff(user)) {
+    // Non-staff are always scoped to their own tickets.
     where.userId = user.id;
+  } else if (user_id) {
+    // Staff may scope the list to one user (dossier view).
+    where.userId = user_id;
   }
   if (status) where.status = status;
   if (priority) where.priority = priority;
@@ -170,6 +178,47 @@ async function assertTicketExists(ticketId) {
   return ticket;
 }
 
+/**
+ * Realtime fan-out for ticket changes: the dashboard (role:admin room), the
+ * ticket chat room, and the owner's user room all hear about it.
+ */
+function emitTicketUpdate(ticket, extra = {}) {
+  const payload = {
+    ticket_id: ticket.id,
+    reference_code: ticket.referenceCode,
+    status: ticket.status,
+    priority: ticket.priority,
+    assigned_to: ticket.assignedTo || null,
+    resolution_notes: ticket.resolutionNotes || null,
+    updated_at: ticket.updatedat || ticket.updatedAt,
+    ...extra,
+  };
+  realtimeService.emitToRole('admin', 'admin:ticket_updated', payload);
+  realtimeService.emitToRoom(`support:${ticket.id}`, 'support:updated', payload);
+  realtimeService.emitToUser(ticket.userId, 'support:updated', payload);
+  return payload;
+}
+
+async function notifyTicketOwner(ticket, type) {
+  try {
+    const owner = await User.findByPk(ticket.userId, {
+      attributes: ['id', 'phone', 'fcmToken', 'locale'],
+    });
+    if (!owner) return;
+    await notificationService.sendToUser(owner, type, {
+      channels: ['in_app', 'push'],
+      vars: {
+        ticket: ticket.referenceCode,
+        subject: ticket.subject,
+        status: ticket.status,
+      },
+      data: { support_ticket_id: ticket.id, status: ticket.status },
+    });
+  } catch (err) {
+    console.warn('[supportTicketService] owner notification failed:', err.message);
+  }
+}
+
 async function updateTicket(actorId, ticketId, payload) {
   const ticket = await assertTicketExists(ticketId);
 
@@ -190,6 +239,7 @@ async function updateTicket(actorId, ticketId, payload) {
     payload: { fields: Object.keys(updates) },
   });
 
+  emitTicketUpdate(ticket);
   return serializeTicket(ticket);
 }
 
@@ -207,6 +257,18 @@ async function updateTicketStatus(actorId, ticketId, status) {
     resourceId: ticket.id,
     actorId,
     actorType: 'staff',
+  });
+
+  emitTicketUpdate(ticket, { status });
+  // The owner hears about every status change; resolution gets the dedicated
+  // template (same one the socket path admin:ticket_resolve already sends).
+  setImmediate(() => {
+    notifyTicketOwner(
+      ticket,
+      status === TICKET_STATUS.RESOLVED ? 'TICKET_RESOLVED' : 'TICKET_STATUS_UPDATED'
+    ).catch((err) => {
+      console.warn('[supportTicketService] status notification failed:', err.message);
+    });
   });
 
   return serializeTicket(ticket);
@@ -236,7 +298,47 @@ async function addMessage(user, ticketId, messageText) {
     payload: { ticket_id: ticketId },
   });
 
-  return serializeMessage(message);
+  // REST replies broadcast into the live ticket room with the same shape the
+  // socket path (chat:send → messageService.sendSupportMessage) uses, so open
+  // chat windows update no matter which transport sent the message.
+  const serialized = serializeMessage(message);
+  realtimeService.emitToRoom(`support:${ticketId}`, 'chat:receive', {
+    ...serialized,
+    message_type: 'text',
+    booking_id: null,
+    support_ticket_id: ticketId,
+    timestamp: Date.now(),
+  });
+
+  // Notify the other party: owner hears from staff, assigned agent hears from
+  // the owner (falls back to the owner when nobody is assigned).
+  const recipientId = user.id === ticket.userId ? (ticket.assignedTo || null) : ticket.userId;
+  if (recipientId) {
+    setImmediate(async () => {
+      try {
+        const recipient = await User.findByPk(recipientId, {
+          attributes: ['id', 'phone', 'fcmToken', 'locale'],
+        });
+        if (!recipient) return;
+        await notificationService.sendToUser(recipient, 'NEW_MESSAGE', {
+          channels: ['in_app', 'push'],
+          vars: { sender: sender ? sender.fullName || 'Masar' : 'Masar' },
+          data: {
+            conversation_type: 'support',
+            support_ticket_id: ticketId,
+            message_id: message.id,
+            sender_id: user.id,
+            sender_name: sender ? sender.fullName : null,
+            created_at: serialized.created_at,
+          },
+        });
+      } catch (err) {
+        console.warn('[supportTicketService] message notification failed:', err.message);
+      }
+    });
+  }
+
+  return serialized;
 }
 
 module.exports = {

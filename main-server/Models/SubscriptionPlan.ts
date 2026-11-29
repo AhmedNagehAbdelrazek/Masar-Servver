@@ -12,11 +12,12 @@ export interface SubscriptionPlanAttributes {
   isFree: boolean;
   freeOffer?: unknown | null;
   isActive: boolean;
+  imageId?: number | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
 
-export interface SubscriptionPlanCreationAttributes extends Optional<SubscriptionPlanAttributes, 'id' | 'percentageCut' | 'cost' | 'status' | 'features' | 'isFree' | 'freeOffer' | 'isActive' | 'createdAt' | 'updatedAt'> {}
+export interface SubscriptionPlanCreationAttributes extends Optional<SubscriptionPlanAttributes, 'id' | 'percentageCut' | 'cost' | 'status' | 'features' | 'isFree' | 'freeOffer' | 'isActive' | 'imageId' | 'createdAt' | 'updatedAt'> {}
 
 export class SubscriptionPlan extends Model<SubscriptionPlanAttributes, SubscriptionPlanCreationAttributes> implements SubscriptionPlanAttributes {
   declare id: string;
@@ -29,6 +30,7 @@ export class SubscriptionPlan extends Model<SubscriptionPlanAttributes, Subscrip
   declare isFree: boolean;
   declare freeOffer?: unknown | null;
   declare isActive: boolean;
+  declare imageId?: number | null;
   declare readonly createdAt?: Date;
   declare readonly updatedAt?: Date;
 }
@@ -80,6 +82,14 @@ SubscriptionPlan.init(
             type: DataTypes.BOOLEAN,
             allowNull: false,
             defaultValue: true,
+        },
+    imageId: {
+            type: DataTypes.INTEGER,
+            allowNull: true,
+            references: {
+                model: 'uploaded_images',
+                key: 'id'
+            }
         },
   },
   {

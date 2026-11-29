@@ -1127,6 +1127,64 @@ async function getDriverEvaluations(driverId, query) {
   };
 }
 
+/**
+ * Dossier tab: complaints filed by or against a driver — same shape as the
+ * per-passenger complaints listing (adminPassengerService.listComplaints).
+ */
+async function listDriverComplaints(driverId, query = {}) {
+  await getDriverOrThrow(driverId);
+  const { page, limit, offset } = parsePagination(query);
+  const direction = query.direction;
+  const where = direction === 'filed'
+    ? { reporterId: driverId }
+    : direction === 'against'
+      ? { accusedId: driverId }
+      : { [Op.or]: [{ reporterId: driverId }, { accusedId: driverId }] };
+  const { rows, count } = await Complaint.findAndCountAll({
+    where,
+    include: [
+      { model: User, as: 'reporter', attributes: ['id', 'fullName'] },
+      { model: User, as: 'accused', attributes: ['id', 'fullName'] },
+    ],
+    order: [['createdat', 'DESC']],
+    offset,
+    limit,
+  });
+  const bookingIds = [...new Set(rows.map((row) => row.bookingId).filter(Boolean))];
+  const tripsByBooking = new Map();
+  if (bookingIds.length > 0) {
+    const bookings = await Booking.findAll({
+      where: { id: { [Op.in]: bookingIds } },
+      attributes: ['id'],
+      include: [{ model: Trip, as: 'trip', attributes: ['id', 'originCity', 'destinationCity'] }],
+    });
+    for (const booking of bookings) {
+      if (booking.trip) {
+        tripsByBooking.set(booking.id, {
+          id: booking.trip.id,
+          route: `${booking.trip.originCity} ← ${booking.trip.destinationCity}`,
+        });
+      }
+    }
+  }
+  return {
+    data: rows.map((c) => ({
+      id: c.id,
+      complaint_no: c.id,
+      direction: c.reporterId === driverId ? 'filed' : 'against',
+      other_party: c.reporterId === driverId
+        ? { id: c.accused?.id ?? null, full_name: c.accused?.fullName ?? null }
+        : { id: c.reporter?.id ?? null, full_name: c.reporter?.fullName ?? null },
+      reason: c.category,
+      description: c.description,
+      trip: c.bookingId ? tripsByBooking.get(c.bookingId) || null : null,
+      status: c.status,
+      created_at: c.createdat,
+    })),
+    pagination: buildPagination(count, page, limit),
+  };
+}
+
 const ADMIN_ACTION_TITLES = {
   role_changed: 'تغيير دور الحساب',
   status_changed: 'تحديث حالة الحساب',
@@ -1665,6 +1723,7 @@ module.exports = {
   getDriverOverview,
   listDriverTrips,
   getDriverEvaluations,
+  listDriverComplaints,
   getAccountLog,
   getCarDetails,
   getDocuments,
@@ -1674,5 +1733,5 @@ module.exports = {
   syncVerificationFromDocuments,
   listReservations,
 };
-export { DOCUMENT_KEYS, ALL_DOCUMENT_KEYS, deriveAccountStatus, getSummary, getRecentTrips, getTopRoutes, getPendingRequests, getLatestComplaints, listDrivers, getDriverStats, exportDrivers, sendDriverNotification, cancelTrip, getTripDetail, getDriverHeader, getDriverOverview, listDriverTrips, getDriverEvaluations, getAccountLog, getCarDetails, getDocuments, setDriverStatus, applyStandingAction, decideDocument, syncVerificationFromDocuments, listReservations };
+export { DOCUMENT_KEYS, ALL_DOCUMENT_KEYS, deriveAccountStatus, getSummary, getRecentTrips, getTopRoutes, getPendingRequests, getLatestComplaints, listDrivers, getDriverStats, exportDrivers, sendDriverNotification, cancelTrip, getTripDetail, getDriverHeader, getDriverOverview, listDriverTrips, getDriverEvaluations, listDriverComplaints, getAccountLog, getCarDetails, getDocuments, setDriverStatus, applyStandingAction, decideDocument, syncVerificationFromDocuments, listReservations };
 export default module.exports;
