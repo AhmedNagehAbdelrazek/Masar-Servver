@@ -105,6 +105,78 @@ export const createAdminUserValidation: ValidationChain[] = [
   body('locale')
     .optional({ nullable: true, checkFalsy: true })
     .isIn(['ar', 'en']).withMessage('LOCALE_MUST_BE_AR_OR_EN'),
+  // Dashboard driver onboarding payload (optional; driver role only).
+  body('auto_activate')
+    .optional()
+    .isBoolean().withMessage('AUTO_ACTIVATE_MUST_BE_A_BOOLEAN')
+    .toBoolean(),
+  body('driver')
+    .optional({ nullable: true })
+    .isObject().withMessage('DRIVER_MUST_BE_AN_OBJECT'),
+  // Dashboard passenger onboarding payload (optional; passenger role only).
+  body('passenger')
+    .optional({ nullable: true })
+    .isObject().withMessage('PASSENGER_MUST_BE_AN_OBJECT'),
+  body('passenger.national_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString().trim().isLength({ max: 30 }).withMessage('NATIONAL_ID_MUST_BE_AT_MOST_30_CHARACTERS'),
+  body('passenger.home_address')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString().trim().isLength({ max: 500 }).withMessage('HOME_ADDRESS_MUST_BE_AT_MOST_500_CHARACTERS'),
+  body('driver.national_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString().trim().isLength({ max: 30 }).withMessage('NATIONAL_ID_MUST_BE_AT_MOST_30_CHARACTERS'),
+  body('driver.id_front_image_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
+  body('driver.id_back_image_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
+  body('driver.face_image_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
+  body('driver.license_front_image_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
+  body('driver.license_back_image_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
+  body('driver.vehicle')
+    .optional({ nullable: true })
+    .isObject().withMessage('VEHICLE_MUST_BE_AN_OBJECT'),
+  body('driver.vehicle.manufacturer')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString().trim().isLength({ max: 80 }).withMessage('VEHICLE_MAKE_MUST_BE_AT_MOST_80_CHARACTERS'),
+  body('driver.vehicle.model')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString().trim().isLength({ max: 80 }).withMessage('VEHICLE_MODEL_MUST_BE_AT_MOST_80_CHARACTERS'),
+  body('driver.vehicle.vehicle_type')
+    .optional({ nullable: true, checkFalsy: true })
+    .isIn(['sedan', 'suv', 'van', 'bus', 'hatchback']).withMessage('VEHICLE_TYPE_MUST_BE_ONE_OF_SEDAN_SUV_VAN_BUS_HATCHBACK'),
+  body('driver.vehicle.model_year')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1990, max: 2100 }).withMessage('MODEL_YEAR_MUST_BE_A_VALID_YEAR'),
+  body('driver.vehicle.plate_number')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString().trim().isLength({ max: 20 }).withMessage('PLATE_NUMBER_MUST_BE_AT_MOST_20_CHARACTERS'),
+  body('driver.vehicle.color')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString().trim().isLength({ max: 30 }).withMessage('VEHICLE_COLOR_MUST_BE_AT_MOST_30_CHARACTERS'),
+  body('driver.vehicle.seats')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1, max: 30 }).withMessage('SEATS_MUST_BE_AN_INTEGER_BETWEEN_1_AND_30'),
+  body('driver.vehicle.registration_front_image_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
+  body('driver.vehicle.registration_back_image_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
+  body('driver.vehicle.photo_front_image_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
+  body('driver.vehicle.photo_back_image_id')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1 }).withMessage('IMAGE_ID_MUST_BE_A_POSITIVE_INTEGER'),
   body('reason')
     .optional()
     .isString().trim().isLength({ max: 500 }).withMessage(V.REASON_MUST_BE_A_STRING_500_CHARACTERS),

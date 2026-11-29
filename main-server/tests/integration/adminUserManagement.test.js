@@ -36,13 +36,14 @@ async function cleanAll() {
   await Vehicle.destroy({ where: {}, force: true });
   await DriverSubscription.destroy({ where: {}, force: true });
   await SubscriptionPlan.destroy({ where: {}, force: true });
+  // Profiles reference uploaded_images (identity docs) — clear them first.
+  await DriverProfile.destroy({ where: {}, force: true });
+  await PassengerProfile.destroy({ where: {}, force: true });
   await UploadedImage.destroy({ where: {}, force: true });
   await Penalty.destroy({ where: {}, force: true });
   await Complaint.destroy({ where: {}, force: true });
   await SupportTicket.destroy({ where: {}, force: true });
   await DeletionRequest.destroy({ where: {}, force: true });
-  await DriverProfile.destroy({ where: {}, force: true });
-  await PassengerProfile.destroy({ where: {}, force: true });
   await User.destroy({ where: { id: { [Op.ne]: null } }, force: true });
 }
 
@@ -150,6 +151,160 @@ describe('POST /api/admin/users - create user', () => {
       .send({ full_name: 'X', phone: DRIVER_PHONE, password: 'Pass@1234', role: 'driver' });
 
     expect(res.status).toBe(403);
+  });
+});
+
+describe('Driver creation with full onboarding data', () => {
+  async function createOnboardingImages() {
+    const images = {};
+    const keys = ['id_front', 'id_back', 'face', 'license_front', 'license_back', 'reg_front', 'reg_back'];
+    for (const [index, key] of keys.entries()) {
+      const image = await UploadedImage.create({
+        hash: `onboard-${key}-${Date.now()}-${index}`,
+        url: `https://res.cloudinary.com/demo/${key}.jpg`,
+        filename: `${key}.jpg`,
+        mimetype: 'image/jpeg',
+        size: 1024,
+      });
+      images[key] = image.id;
+    }
+    return images;
+  }
+
+  it('creates a driver with identity + vehicle and auto-activates everything', async () => {
+    const images = await createOnboardingImages();
+
+    const res = await getAgent()
+      .post('/api/admin/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        full_name: 'Onboarded Driver',
+        phone: DRIVER_PHONE,
+        password: 'Drive@1234',
+        role: 'driver',
+        auto_activate: true,
+        driver: {
+          national_id: 'N9876543',
+          id_front_image_id: images.id_front,
+          id_back_image_id: images.id_back,
+          face_image_id: images.face,
+          license_front_image_id: images.license_front,
+          license_back_image_id: images.license_back,
+          vehicle: {
+            manufacturer: 'Toyota',
+            model: 'Corolla',
+            vehicle_type: 'sedan',
+            model_year: 2023,
+            plate_number: 'ONBOARD-1',
+            color: 'Silver',
+            seats: 4,
+            registration_front_image_id: images.reg_front,
+            registration_back_image_id: images.reg_back,
+          },
+        },
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user.is_verified).toBe(true);
+    expect(res.body.user.verification_status).toBe('approved');
+
+    const user = await User.findByPk(res.body.user.id);
+    expect(user.isVerified).toBe(true);
+    expect(user.verificationStatus).toBe('approved');
+    expect(user.status).toBe('active');
+
+    const profile = await DriverProfile.findOne({ where: { driverId: user.id } });
+    expect(profile.nationalID).toBe('N9876543');
+    expect(profile.idVerified).toBe(true);
+    expect(profile.userIdentificationFront).toBe(images.id_front);
+    expect(profile.linceseFront).toBe(images.license_front);
+
+    const vehicle = await Vehicle.findOne({ where: { driverId: user.id } });
+    expect(vehicle).toBeTruthy();
+    expect(vehicle.isVerified).toBe(true);
+    expect(vehicle.manufacturer).toBe('Toyota');
+    expect(vehicle.plateNumber).toBe('ONBOARD-1');
+    expect(vehicle.seats).toBe(4);
+    expect(vehicle.registrationDocFront).toBe(images.reg_front);
+
+    const { DocumentReview } = require('../../Models');
+    const reviews = await DocumentReview.findAll({ where: { driverId: user.id } });
+    expect(reviews.length).toBeGreaterThanOrEqual(7);
+    expect(reviews.every((r) => r.decision === 'approved')).toBe(true);
+  });
+
+  it('creates the data without auto-activate and stays pending verification', async () => {
+    const images = await createOnboardingImages();
+
+    const res = await getAgent()
+      .post('/api/admin/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        full_name: 'Pending Driver',
+        phone: DRIVER_PHONE,
+        password: 'Drive@1234',
+        role: 'driver',
+        driver: {
+          national_id: 'N1111111',
+          id_front_image_id: images.id_front,
+          vehicle: {
+            manufacturer: 'Kia',
+            model: 'Cerato',
+            plate_number: 'PENDING-1',
+            seats: 4,
+          },
+        },
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user.is_verified).toBe(false);
+
+    const user = await User.findByPk(res.body.user.id);
+    expect(user.verificationStatus).not.toBe('approved');
+
+    const vehicle = await Vehicle.findOne({ where: { driverId: user.id } });
+    expect(vehicle.isVerified).toBe(false);
+  });
+
+  it('rejects auto-activation without the full document set', async () => {
+    const res = await getAgent()
+      .post('/api/admin/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        full_name: 'Incomplete Driver',
+        phone: DRIVER_PHONE,
+        password: 'Drive@1234',
+        role: 'driver',
+        auto_activate: true,
+        driver: { national_id: 'N2222222' },
+      });
+
+    expect(res.status).toBe(422);
+  });
+});
+
+describe('Passenger creation with profile data', () => {
+  it('creates a complete passenger with national id and home address', async () => {
+    const res = await getAgent()
+      .post('/api/admin/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        full_name: 'Complete Passenger',
+        phone: PASSENGER_PHONE,
+        password: 'Pass@1234',
+        role: 'passenger',
+        passenger: {
+          national_id: 'P9876543',
+          home_address: 'Amman, Jabal Amman, Rainbow Street 12',
+        },
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user.role).toBe('passenger');
+
+    const profile = await PassengerProfile.findOne({ where: { passengerId: res.body.user.id } });
+    expect(profile.nationalID).toBe('P9876543');
+    expect(profile.homeAddress).toBe('Amman, Jabal Amman, Rainbow Street 12');
   });
 });
 

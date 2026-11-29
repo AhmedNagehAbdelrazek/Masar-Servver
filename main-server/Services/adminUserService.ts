@@ -3,14 +3,23 @@ import { Op } from 'sequelize';
 import bcrypt from 'bcrypt';
 import {
   DeletionRequest,
+  DocumentReview,
   DriverProfile,
   PassengerProfile,
   Penalty,
+  UploadedImage,
   User,
   Vehicle,
+  VerificationStatusChange,
 } from '../Models';
 import { ApiErrors } from '../utils/ApiError';
-import { DEV_PHONES, USER_STATUS, VERIFICATION_STATUS, PENALTY_TYPES } from '../config/constants';
+import {
+  DEV_PHONES,
+  USER_STATUS,
+  VERIFICATION_STATUS,
+  PENALTY_TYPES,
+  VEHICLE_TYPES,
+} from '../config/constants';
 import { codes } from '../config/phoneCodes';
 import { findByCountryCode, validatePhone } from '../utils/phoneValidator';
 import { redis } from '../config/redis';
@@ -501,6 +510,178 @@ async function deleteUser(actorId, userId, payload = {}) {
  * supplies name, phone and an initial password; profiles get placeholder
  * rows exactly like self-registration does.
  */
+// Driver-document columns on DriverProfile (mirrors the dashboard document
+// registry keys in adminDashboardService).
+const DRIVER_DOC_COLUMNS = {
+  id_front: 'userIdentificationFront',
+  id_back: 'userIdentificationBack',
+  face_photo: 'personalImageWithId',
+  license_front: 'linceseFront',
+  license_back: 'linceseBack',
+};
+
+/** uploaded_images existence check for a referenced document/photo id. */
+async function assertImageExists(imageId, label) {
+  if (imageId == null || imageId === '') return null;
+  const id = Number(imageId);
+  if (!Number.isInteger(id) || id < 1) {
+    throw ApiErrors.validation(`${label.toUpperCase()}_MUST_BE_A_VALID_UPLOADED_IMAGE_ID`);
+  }
+  const image = await UploadedImage.findByPk(id, { attributes: ['id'] });
+  if (!image) throw ApiErrors.notFound('UPLOADED_IMAGE_NOT_FOUND');
+  return id;
+}
+
+/**
+ * Fills the DriverProfile identification block of an admin-created driver:
+ * national ID number + the uploaded document image ids.
+ */
+async function applyDriverProfile(driverId, payload) {
+  const driver = payload.driver || {};
+  const [profile] = await DriverProfile.findOrCreate({
+    where: { driverId },
+    defaults: { driverId },
+  });
+
+  const updates = {};
+  if (driver.national_id !== undefined && driver.national_id !== null && String(driver.national_id).trim() !== '') {
+    updates.nationalID = String(driver.national_id).trim();
+  }
+  const pairs = [
+    ['id_front_image_id', 'id_front'],
+    ['id_back_image_id', 'id_back'],
+    ['face_image_id', 'face_photo'],
+    ['license_front_image_id', 'license_front'],
+    ['license_back_image_id', 'license_back'],
+  ];
+  for (const [payloadKey, docKey] of pairs) {
+    if (driver[payloadKey] == null || driver[payloadKey] === '') continue;
+    const imageId = await assertImageExists(driver[payloadKey], payloadKey);
+    updates[DRIVER_DOC_COLUMNS[docKey]] = imageId;
+  }
+  if (Object.keys(updates).length > 0) await profile.update(updates);
+  return profile;
+}
+
+/** Creates the one-vehicle row for an admin-created driver. */
+async function applyDriverVehicle(driverId, payload) {
+  const vehicle = (payload.driver && payload.driver.vehicle) || null;
+  if (!vehicle) return null;
+
+  const manufacturer = String(vehicle.manufacturer || '').trim();
+  const model = String(vehicle.model || '').trim();
+  const plateNumber = String(vehicle.plate_number || '').trim();
+  const vehicleType = String(vehicle.vehicle_type || 'sedan');
+  if (!manufacturer || !model || !plateNumber) {
+    throw ApiErrors.validation('VEHICLE_MAKE_MODEL_AND_PLATE_ARE_REQUIRED');
+  }
+  if (!Object.values(VEHICLE_TYPES).includes(vehicleType)) {
+    throw ApiErrors.validation('VEHICLE_TYPE_MUST_BE_ONE_OF_SEDAN_SUV_VAN_BUS_HATCHBACK');
+  }
+
+  const seats = vehicle.seats == null ? 4 : Number(vehicle.seats);
+  if (!Number.isInteger(seats) || seats < 1 || seats > 30) {
+    throw ApiErrors.validation('SEATS_MUST_BE_AN_INTEGER_BETWEEN_1_AND_30');
+  }
+  const modelYear = vehicle.model_year == null || vehicle.model_year === ''
+    ? null
+    : Number(vehicle.model_year);
+  if (modelYear != null && (!Number.isInteger(modelYear) || modelYear < 1990 || modelYear > 2100)) {
+    throw ApiErrors.validation('MODEL_YEAR_MUST_BE_A_VALID_YEAR');
+  }
+
+  // Unique plate across drivers — surface a clean conflict instead of a raw
+  // DB error.
+  const plateOwner = await Vehicle.findOne({ where: { plateNumber }, attributes: ['id'] });
+  if (plateOwner) throw ApiErrors.conflict('PLATE_NUMBER_ALREADY_IN_USE');
+
+  const registrationFront = await assertImageExists(vehicle.registration_front_image_id, 'registration_front_image_id');
+  const registrationBack = await assertImageExists(vehicle.registration_back_image_id, 'registration_back_image_id');
+  const photoFront = await assertImageExists(vehicle.photo_front_image_id, 'photo_front_image_id');
+  const photoBack = await assertImageExists(vehicle.photo_back_image_id, 'photo_back_image_id');
+
+  return Vehicle.create({
+    driverId,
+    manufacturer,
+    model,
+    vehicleType,
+    modelYear,
+    plateNumber,
+    color: vehicle.color ? String(vehicle.color).trim() : null,
+    seats,
+    registrationDocFront: registrationFront,
+    registrationDocBack: registrationBack,
+    vehiclePhotoFront: photoFront,
+    vehiclePhotoBack: photoBack,
+    isVerified: false,
+  });
+}
+
+/** Approved document reviews for every uploaded doc of a created driver. */
+async function recordDriverDocumentReviews(actorId, driverId, payload) {
+  const driver = payload.driver || {};
+  const entries = [
+    ['id_front', driver.id_front_image_id],
+    ['id_back', driver.id_back_image_id],
+    ['face_photo', driver.face_image_id],
+    ['license_front', driver.license_front_image_id],
+    ['license_back', driver.license_back_image_id],
+  ];
+  const vehicle = driver.vehicle || {};
+  entries.push(['registration_front', vehicle.registration_front_image_id]);
+  entries.push(['registration_back', vehicle.registration_back_image_id]);
+
+  for (const [documentKey, imageId] of entries) {
+    if (imageId == null || imageId === '') continue;
+    await DocumentReview.findOrCreate({
+      where: { driverId, documentKey },
+      defaults: { decision: 'approved', reason: null, decidedBy: actorId, decidedAt: new Date() },
+    });
+  }
+}
+
+/**
+ * "تفعيل تلقائي": mirrors the dashboard approve-all flow — every uploaded
+ * document review is approved, the profile/vehicle flip to verified and the
+ * driver becomes fully verified with the standard notification.
+ */
+async function autoActivateDriver(actorId, user, profile) {
+  const vehicle = await Vehicle.findOne({ where: { driverId: user.id } });
+  const fromStatus = user.verificationStatus;
+  if (profile) await profile.update({ idVerified: true });
+  if (vehicle) {
+    await vehicle.update({
+      isVerified: true,
+      verifiedBy: actorId,
+      verifiedAt: new Date(),
+      verificationRejectionReason: null,
+      verificationNotes: null,
+    });
+  }
+  await user.update({
+    isVerified: true,
+    verificationStatus: VERIFICATION_STATUS.APPROVED,
+    verificationRejectedAt: null,
+    verificationRejectionReason: null,
+    verificationRejectionFields: [],
+  });
+  await VerificationStatusChange.create({
+    driverId: user.id,
+    fromStatus,
+    toStatus: VERIFICATION_STATUS.APPROVED,
+    changedBy: actorId,
+  });
+  try {
+    await notificationService.sendToUser(user, 'VERIFICATION_APPROVED', {
+      channels: ['in_app', 'push'],
+      vars: { subject: 'identity documents' },
+      data: { driver_id: user.id, auto_activated: true },
+    });
+  } catch (err) {
+    console.warn('[adminUserService] auto-activation notification failed:', err.message);
+  }
+}
+
 async function createUser(actorId, payload = {}) {
   const role = String(payload.role || '').trim();
   if (!EDITABLE_ROLES.includes(role)) {
@@ -553,22 +734,45 @@ async function createUser(actorId, payload = {}) {
   }
 
   if (role === 'passenger') {
-    try {
-      await PassengerProfile.findOrCreate({
-        where: { passengerId: user.id },
-        defaults: { passengerId: user.id },
-      });
-    } catch (err) {
-      console.warn('[adminUserService] passenger profile placeholder failed:', err.message);
+    const [profile] = await PassengerProfile.findOrCreate({
+      where: { passengerId: user.id },
+      defaults: { passengerId: user.id },
+    });
+    // Dashboard passenger onboarding: national ID + home address.
+    const passenger = payload.passenger || {};
+    const updates = {};
+    if (passenger.national_id != null && String(passenger.national_id).trim() !== '') {
+      updates.nationalID = String(passenger.national_id).trim();
     }
+    if (passenger.home_address != null && String(passenger.home_address).trim() !== '') {
+      updates.homeAddress = String(passenger.home_address).trim();
+    }
+    if (Object.keys(updates).length > 0) await profile.update(updates);
   } else {
-    try {
-      await DriverProfile.findOrCreate({
-        where: { driverId: user.id },
-        defaults: { driverId: user.id },
-      });
-    } catch (err) {
-      console.warn('[adminUserService] driver profile placeholder failed:', err.message);
+    if (payload.auto_activate === true) {
+      // "تفعيل تلقائي" is the full package: identity docs + vehicle with its
+      // registration documents must all be supplied.
+      const driver = payload.driver || {};
+      const requiredImages = [
+        ['id_front_image_id', driver.id_front_image_id],
+        ['id_back_image_id', driver.id_back_image_id],
+        ['face_image_id', driver.face_image_id],
+        ['license_front_image_id', driver.license_front_image_id],
+        ['license_back_image_id', driver.license_back_image_id],
+      ];
+      const missingImage = requiredImages.find(([, value]) => value == null || value === '');
+      const vehicle = driver.vehicle || {};
+      const missingVehicleField = !vehicle.manufacturer || !vehicle.model || !vehicle.plate_number
+        || vehicle.registration_front_image_id == null || vehicle.registration_back_image_id == null;
+      if (missingImage || missingVehicleField) {
+        throw ApiErrors.validation('AUTO_ACTIVATE_REQUIRES_IDENTITY_DOCUMENTS_AND_VEHICLE');
+      }
+    }
+    const profile = await applyDriverProfile(user.id, payload);
+    await applyDriverVehicle(user.id, payload);
+    await recordDriverDocumentReviews(actorId, user.id, payload);
+    if (payload.auto_activate === true) {
+      await autoActivateDriver(actorId, user, profile);
     }
   }
 
@@ -592,7 +796,12 @@ async function createUser(actorId, payload = {}) {
     resourceLabel: user.phone,
     actorId,
     actorType: 'admin',
-    payload: { role, full_name: fullName },
+    payload: {
+      role,
+      full_name: fullName,
+      has_vehicle: Boolean(payload.driver && payload.driver.vehicle),
+      auto_activated: payload.auto_activate === true,
+    },
   });
 
   await adminAuditService.record({
