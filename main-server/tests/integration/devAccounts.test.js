@@ -220,14 +220,23 @@ describe('Developer accounts', () => {
     expect(await User.findByPk(OTHER_ID)).not.toBeNull();
   });
 
-  it('rejects deletion of a non-developer account', async () => {
+  it('soft-deletes a regular (non-developer) account without purging history', async () => {
+    // Policy update: verified accounts are deletable too. The delete is a
+    // SOFT delete — the row and its history stay in the database (unlike the
+    // developer purge above, which permanently wipes everything).
     const res = await getAgent()
       .delete(`/api/admin/users/${OTHER_ID}`)
-      .set('Authorization', `Bearer ${adminToken}`);
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Left the platform' });
 
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('NOT_A_DEVELOPER_ACCOUNT');
+    expect(res.status).toBe(200);
+    expect(res.body.deleted).toBe(true);
+    expect(res.body.mode).toBe('soft');
+
+    // Soft delete keeps the row (hidden from listings) and never wipes history.
     expect(await User.findByPk(OTHER_ID)).not.toBeNull();
+    expect(await Rating.findByPk(RATING_ID)).not.toBeNull();
+    expect(await Message.findByPk(MESSAGE_ID)).not.toBeNull();
   });
 
   it('rejects deletion by a non-admin caller', async () => {

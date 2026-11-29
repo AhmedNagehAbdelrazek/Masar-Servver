@@ -611,7 +611,8 @@ async function suspendPermanent(adminId, passengerId, dto) {
 
 /**
  * Lift an account action (dashboard "رفع إيقاف"). Closes every open
- * suspension/ban and reactivates the account.
+ * suspension/ban — open-ended ones AND future-dated temporary suspensions —
+ * and reactivates the account.
  */
 async function applyAccountStatus(adminId, passengerId, action) {
   const user = await getPassengerOrThrow(passengerId);
@@ -633,7 +634,13 @@ async function applyAccountStatus(adminId, passengerId, action) {
     await user.update({ status: 'active' });
     await Penalty.update(
       { endsAt: new Date() },
-      { where: { userId: passengerId, type: { [Op.in]: ['suspension', 'ban'] }, endsAt: null } }
+      {
+        where: {
+          userId: passengerId,
+          type: { [Op.in]: ['suspension', 'ban'] },
+          [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: new Date() } }],
+        },
+      }
     );
     try {
       await notificationService.sendToUser(user, 'ACCOUNT_REACTIVATED', {

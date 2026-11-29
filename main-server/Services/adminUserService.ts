@@ -709,8 +709,8 @@ async function restoreUser(actorId, userId, payload = {}) {
 
   await user.update({ status: USER_STATUS.ACTIVE });
 
-  // Close any still-open suspension/ban penalties, mirroring the driver
-  // reactivate flow.
+  // Close any still-open suspension/ban penalties — open-ended and
+  // future-dated — mirroring the reactivate flows.
   try {
     await Penalty.update(
       { endsAt: new Date() },
@@ -718,7 +718,7 @@ async function restoreUser(actorId, userId, payload = {}) {
         where: {
           userId: user.id,
           type: { [Op.in]: [PENALTY_TYPES.SUSPENSION, PENALTY_TYPES.BAN] },
-          endsAt: null,
+          [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: new Date() } }],
         },
       }
     );

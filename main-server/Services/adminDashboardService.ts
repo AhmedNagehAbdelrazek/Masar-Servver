@@ -1381,11 +1381,18 @@ async function setDriverStatus(adminId, driverId, requestedStatus) {
     await driver.update(updates);
 
     if (requestedStatus === 'active') {
-      // Close any open-ended suspension/ban penalties and tell the driver
-      // their account is running again (parity with the standing action).
+      // Close any open-ended or future-dated suspension/ban penalties and
+      // tell the driver their account is running again (parity with the
+      // standing action).
       await Penalty.update(
         { endsAt: new Date() },
-        { where: { userId: driverId, type: { [Op.in]: [PENALTY_TYPES.SUSPENSION, PENALTY_TYPES.BAN] }, endsAt: null } }
+        {
+          where: {
+            userId: driverId,
+            type: { [Op.in]: [PENALTY_TYPES.SUSPENSION, PENALTY_TYPES.BAN] },
+            [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: new Date() } }],
+          },
+        }
       );
       try {
         await notificationService.sendToUser(await driver.reload(), 'ACCOUNT_REACTIVATED', {
@@ -1452,9 +1459,17 @@ async function applyStandingAction(adminId, driverId, action, reason) {
   } else {
     if (currentDerived === 'active') throw ApiErrors.conflict('DRIVER_ALREADY_IN_STATE');
     await driver.update({ status: 'active' });
+    // Close open-ended AND future-dated suspension/ban penalties: an explicit
+    // lift ends the suspension immediately even when it had an end date.
     await Penalty.update(
       { endsAt: new Date() },
-      { where: { userId: driverId, type: { [Op.in]: [PENALTY_TYPES.SUSPENSION, PENALTY_TYPES.BAN] }, endsAt: null } }
+      {
+        where: {
+          userId: driverId,
+          type: { [Op.in]: [PENALTY_TYPES.SUSPENSION, PENALTY_TYPES.BAN] },
+          [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: new Date() } }],
+        },
+      }
     );
     try {
       await notificationService.sendToUser(await driver.reload(), 'ACCOUNT_REACTIVATED', {

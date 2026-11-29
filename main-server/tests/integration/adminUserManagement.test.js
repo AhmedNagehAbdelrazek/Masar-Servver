@@ -639,8 +639,7 @@ describe('GET /api/profile/passenger/penalties - passenger alerts list', () => {
   });
 });
 
-describe('GET /api/profile/passenger/account-status - passenger standing', () => {
-  it('mirrors the driver account-status shape', async () => {
+describe('GET /api/profile/passenger/account-status - passenger standing', () => {  it('mirrors the driver account-status shape', async () => {
     await User.create({
       id: PASSENGER_ID,
       fullName: 'Standing Passenger',
@@ -690,5 +689,118 @@ describe('GET /api/profile/passenger/account-status - passenger standing', () =>
       .set('Authorization', `Bearer ${driverToken}`);
 
     expect(res.status).toBe(403);
+  });
+});
+
+describe('Passenger stop → release cycle', () => {
+  async function createLoginablePassenger() {
+    const hash = await bcrypt.hash('Pass@1234', 10);
+    await User.create({
+      id: PASSENGER_ID,
+      fullName: 'Stoppable Passenger',
+      phone: PASSENGER_PHONE,
+      countryCode: 'JO',
+      role: 'passenger',
+      passwordHash: hash,
+      status: 'active',
+    });
+    return generateAccessToken({ id: PASSENGER_ID, role: 'passenger' });
+  }
+
+  it('releases a temporarily suspended passenger immediately', async () => {
+    await createLoginablePassenger();
+
+    // Active account logs in fine before the suspension.
+    const before = await getAgent()
+      .post('/api/auth/login')
+      .send({ phone: PASSENGER_PHONE, password: 'Pass@1234', role: 'passenger' });
+    expect(before.status).toBe(200);
+
+    const suspend = await getAgent()
+      .post(`/api/admin/passengers/${PASSENGER_ID}/suspensions/temporary`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ duration: '1d', reason: 'Test suspension' });
+    expect(suspend.status).toBe(200);
+
+    const suspended = await User.findByPk(PASSENGER_ID);
+    expect(suspended.status).toBe('suspended');
+    const blockedLogin = await getAgent()
+      .post('/api/auth/login')
+      .send({ phone: PASSENGER_PHONE, password: 'Pass@1234', role: 'passenger' });
+    expect(blockedLogin.status).toBe(403);
+
+    // Release: the dashboard lift endpoint must work for future-dated
+    // suspensions too, not just open-ended ones.
+    const lift = await getAgent()
+      .post(`/api/admin/passengers/${PASSENGER_ID}/account-status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ action: 'reactivate' });
+    expect(lift.status).toBe(200);
+    expect(lift.body.passenger.account_status).toBe('active');
+
+    const released = await User.findByPk(PASSENGER_ID);
+    expect(released.status).toBe('active');
+
+    const penalty = await Penalty.findOne({ where: { userId: PASSENGER_ID, type: PENALTY_TYPES.SUSPENSION } });
+    expect(penalty.endsAt).toBeTruthy();
+    expect(new Date(penalty.endsAt).getTime()).toBeLessThanOrEqual(Date.now());
+
+    // Login works again.
+    const allowedLogin = await getAgent()
+      .post('/api/auth/login')
+      .send({ phone: PASSENGER_PHONE, password: 'Pass@1234', role: 'passenger' });
+    expect(allowedLogin.status).toBe(200);
+    expect(allowedLogin.body.access_token).toBeTruthy();
+  });
+
+  it('releases a permanently banned passenger', async () => {
+    await createLoginablePassenger();
+
+    const ban = await getAgent()
+      .post(`/api/admin/passengers/${PASSENGER_ID}/suspensions/permanent`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Fraud', confirmReviewedLog: true });
+    expect(ban.status).toBe(200);
+
+    const banned = await User.findByPk(PASSENGER_ID);
+    expect(banned.status).toBe('banned');
+
+    const lift = await getAgent()
+      .post(`/api/admin/passengers/${PASSENGER_ID}/account-status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ action: 'reactivate' });
+    expect(lift.status).toBe(200);
+    expect(lift.body.passenger.account_status).toBe('active');
+
+    const released = await User.findByPk(PASSENGER_ID);
+    expect(released.status).toBe('active');
+
+    const banPenalty = await Penalty.findOne({ where: { userId: PASSENGER_ID, type: PENALTY_TYPES.BAN } });
+    expect(new Date(banPenalty.endsAt).getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('lifts a dashboard quick-suspension (open-ended)', async () => {
+    await createLoginablePassenger();
+
+    const suspend = await getAgent()
+      .post(`/api/admin/passengers/${PASSENGER_ID}/account-status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ action: 'suspend' });
+    expect(suspend.status).toBe(200);
+    expect(suspend.body.passenger.account_status).toBe('suspended');
+
+    // Re-suspending an already-suspended passenger conflicts cleanly.
+    const again = await getAgent()
+      .post(`/api/admin/passengers/${PASSENGER_ID}/account-status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ action: 'suspend' });
+    expect(again.status).toBe(409);
+
+    const lift = await getAgent()
+      .post(`/api/admin/passengers/${PASSENGER_ID}/account-status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ action: 'reactivate' });
+    expect(lift.status).toBe(200);
+    expect(lift.body.passenger.account_status).toBe('active');
   });
 });
