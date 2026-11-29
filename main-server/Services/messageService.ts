@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { Op } from 'sequelize';
-import { Message, User, SupportTicket } from '../Models';
+import { Message, User, SupportTicket, SupportTicketMessage } from '../Models';
 import { ApiErrors } from '../utils/ApiError';
 import { parsePagination, buildPagination } from '../utils/pagination';
 import { sanitizeMessage } from '../utils/sanitize';
@@ -307,26 +307,63 @@ async function listSupportMessages(user, { supportTicketId, page, limit, beforeI
   if (!member) throw ApiErrors.forbidden('YOU_ARE_NOT_A_MEMBER_OF_THIS_SUPPORT_TICKET');
 
   const { page: p, limit: l, offset } = parsePagination({ page, limit });
-  const where = { supportTicketId };
+
+  // Two transports write ticket messages: the socket chat flow persists in the
+  // messages table, REST replies in support_ticket_messages. The history is
+  // the union of both, newest first (support threads are short, so an
+  // in-memory merge after loading both stores is safe).
+  const cursorWhere = {};
   if (beforeId) {
-    const before = await Message.findByPk(beforeId, {
-      attributes: ['id', 'supportTicketId', 'createdat'],
-    });
-    if (!before || before.supportTicketId !== supportTicketId) {
+    const [cursorChat, cursorRest] = await Promise.all([
+      Message.findByPk(beforeId, { attributes: ['id', 'supportTicketId', 'createdat'] }),
+      SupportTicketMessage.findByPk(beforeId, { attributes: ['id', 'ticketId', 'createdat'] }),
+    ]);
+    const cursor = cursorChat
+      ? { at: cursorChat.createdat, ticketId: cursorChat.supportTicketId }
+      : cursorRest
+        ? { at: cursorRest.createdat, ticketId: cursorRest.ticketId }
+        : null;
+    if (!cursor || cursor.ticketId !== supportTicketId) {
       throw ApiErrors.badRequest('INVALID_BEFORE_ID');
     }
-    where.createdat = { [Op.lt]: before.createdat };
+    cursorWhere.createdat = { [Op.lt]: cursor.at };
   }
 
-  const { rows, count } = await Message.findAndCountAll({
-    where,
-    include: [{ model: User, as: 'sender', attributes: ['id', 'fullName'] }],
-    order: [['createdat', 'DESC']],
-    offset,
-    limit: l,
-  });
+  const [chatRows, restRows] = await Promise.all([
+    Message.findAll({
+      where: { supportTicketId, ...cursorWhere },
+      include: [{ model: User, as: 'sender', attributes: ['id', 'fullName'] }],
+      order: [['createdat', 'DESC']],
+    }),
+    SupportTicketMessage.findAll({
+      where: { ticketId: supportTicketId, ...cursorWhere },
+      include: [{ model: User, as: 'sender', attributes: ['id', 'fullName', 'role'] }],
+      order: [['createdat', 'DESC']],
+    }),
+  ]);
 
-  return { data: rows.map(serialize), pagination: buildPagination(count, p, l) };
+  const chatSerialized = chatRows.map((row) => ({ ...serialize(row), source: 'chat' }));
+  const restSerialized = restRows.map((row) => ({
+    id: row.id,
+    sender_id: row.senderId,
+    sender_name: row.sender ? row.sender.fullName : null,
+    sender_role: row.sender ? row.sender.role : null,
+    message: row.message,
+    message_type: 'text',
+    booking_id: null,
+    support_ticket_id: supportTicketId,
+    created_at: row.createdat ? row.createdat.toISOString() : null,
+    timestamp: row.createdat ? new Date(row.createdat).getTime() : null,
+    source: 'reply',
+  }));
+
+  const merged = [...chatSerialized, ...restSerialized].sort(
+    (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
+  );
+  const total = merged.length;
+  const data = merged.slice(offset, offset + l);
+
+  return { data, pagination: buildPagination(total, p, l) };
 }
 
 module.exports = {

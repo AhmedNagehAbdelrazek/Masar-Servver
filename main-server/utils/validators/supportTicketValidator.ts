@@ -39,6 +39,10 @@ export const listTicketsValidation: ValidationChain[] = [
   query('user_id')
     .optional({ nullable: true })
     .isUUID().withMessage(V.USER_ID_MUST_BE_A_VALID_UUID),
+  query('search')
+    .optional({ nullable: true })
+    .isString().trim()
+    .isLength({ max: 120 }).withMessage(V.SEARCH_MUST_BE_AT_MOST_100_CHARACTERS),
   query('page')
     .optional()
     .isInt({ min: 1 }).withMessage(V.PAGE_MUST_BE_A_POSITIVE_INTEGER),

@@ -277,5 +277,54 @@ describe('US6 - Complaints', () => {
       expect(res.body.data[0].accused_name).toBe('Omar Khaled');
       expect(res.body.pagination.total).toBe(1);
     });
+
+    it('should search by either party name, category or text', async () => {
+      await Complaint.create({
+        reporterId: PASSENGER_ID,
+        accusedId: DRIVER_ID,
+        category: 'no_show',
+        description: 'Driver did not show',
+        status: COMPLAINT_STATUS.OPEN,
+      });
+
+      // Name searches: Omar is the accused, Lina the reporter.
+      const byAccused = await getAgent()
+        .get('/api/admin/complaints?search=Omar')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(byAccused.status).toBe(200);
+      expect(byAccused.body.data).toHaveLength(1);
+      expect(byAccused.body.data[0].accused_name).toBe('Omar Khaled');
+
+      const byReporter = await getAgent()
+        .get('/api/admin/complaints?search=Lina')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(byReporter.body.data).toHaveLength(1);
+      expect(byReporter.body.data[0].reporter_name).toBe('Lina Haddad');
+
+      await Complaint.create({
+        reporterId: DRIVER_ID,
+        accusedId: PASSENGER_ID,
+        category: 'misconduct',
+        description: 'Passenger was rude',
+        status: COMPLAINT_STATUS.OPEN,
+      });
+
+      const byCategory = await getAgent()
+        .get('/api/admin/complaints?search=misconduct')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(byCategory.body.data).toHaveLength(1);
+      expect(byCategory.body.data[0].category).toBe('misconduct');
+
+      const byText = await getAgent()
+        .get('/api/admin/complaints?search=did not show')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(byText.body.data).toHaveLength(1);
+      expect(byText.body.data[0].description).toBe('Driver did not show');
+
+      const noMatch = await getAgent()
+        .get('/api/admin/complaints?search=zzz-no-match')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(noMatch.body.data).toHaveLength(0);
+    });
   });
 });

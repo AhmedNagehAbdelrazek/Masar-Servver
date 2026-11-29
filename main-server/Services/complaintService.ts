@@ -264,12 +264,25 @@ async function listForDriver(userId, filters = {}) {
  * Admin list of all complaints (contract A9).
  */
 async function listAdmin(filters = {}) {
-  const { status, category } = filters;
+  const { status, category, search } = filters;
   const { page, limit, offset } = parsePagination(filters);
 
   const where = {};
   if (status) where.status = status;
   if (category) where.category = category;
+  if (search && String(search).trim()) {
+    // The dashboard search box targets either party's name, the category or
+    // the complaint text. Uses the snake_case column in $-notation (the
+    // working pattern from adminConversationService) so the count query
+    // translates it too.
+    const term = `%${String(search).trim()}%`;
+    where[Op.or] = [
+      { '$reporter.full_name$': { [Op.iLike]: term } },
+      { '$accused.full_name$': { [Op.iLike]: term } },
+      { category: { [Op.iLike]: term } },
+      { description: { [Op.iLike]: term } },
+    ];
+  }
 
   const { rows, count } = await Complaint.findAndCountAll({
     where,
@@ -277,6 +290,7 @@ async function listAdmin(filters = {}) {
       { model: User, as: 'reporter', attributes: ['id', 'fullName'] },
       { model: User, as: 'accused', attributes: ['id', 'fullName'] },
     ],
+    subQuery: false,
     order: [['createdat', 'DESC']],
     offset,
     limit,
@@ -295,9 +309,7 @@ async function listAdmin(filters = {}) {
     }),
     pagination: buildPagination(count, page, limit),
   };
-}
-
-/**
+}/**
  * Admin complaint cards: total / open / reviewing / resolved / dismissed.
  */
 async function getStats() {

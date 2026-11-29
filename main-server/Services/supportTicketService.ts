@@ -2,11 +2,12 @@
 import { Op } from 'sequelize';
 import { ApiErrors } from '../utils/ApiError';
 import { parsePagination, buildPagination } from '../utils/pagination';
+import { maskPhone } from '../utils/masking';
 import auditService from './auditService';
 import notificationService from './notificationService';
 import realtimeService from './realtimeService';
 import { generateReferenceCode } from '../utils/referenceCode';
-import { SupportTicket, SupportTicketMessage, User, Booking } from '../Models';
+import { SupportTicket, SupportTicketMessage, User, Booking, Message } from '../Models';
 import { TICKET_STATUS, TICKET_PRIORITY } from '../config/constants';
 
 const STAFF_ROLES = ['admin', 'support', 'moderator'];
@@ -21,6 +22,8 @@ function serializeTicket(ticket, options = {}) {
     reference_code: ticket.referenceCode,
     user_id: ticket.userId,
     user_name: ticket.user ? ticket.user.fullName : null,
+    user_role: ticket.user ? ticket.user.role : null,
+    user_phone: ticket.user ? maskPhone(ticket.user.phone) : null,
     category: ticket.category,
     subject: ticket.subject,
     description: ticket.description,
@@ -120,7 +123,7 @@ async function createTicket(user, payload) {
 }
 
 async function listTickets(user, filters = {}) {
-  const { status, priority, user_id } = filters;
+  const { status, priority, user_id, search } = filters;
   const { page, limit, offset } = parsePagination(filters);
 
   const where = {};
@@ -133,10 +136,21 @@ async function listTickets(user, filters = {}) {
   }
   if (status) where.status = status;
   if (priority) where.priority = priority;
+  if (isStaff(user) && search && String(search).trim()) {
+    // Dashboard inbox search: reference code, subject, text or requester name.
+    const term = `%${String(search).trim()}%`;
+    where[Op.or] = [
+      { referenceCode: { [Op.iLike]: term } },
+      { subject: { [Op.iLike]: term } },
+      { description: { [Op.iLike]: term } },
+      { '$user.full_name$': { [Op.iLike]: term } },
+    ];
+  }
 
   const { rows, count } = await SupportTicket.findAndCountAll({
     where,
-    include: [{ model: User, as: 'user', attributes: ['id', 'fullName'] }],
+    include: [{ model: User, as: 'user', attributes: ['id', 'fullName', 'phone', 'role'] }],
+    subQuery: false,
     order: [['createdat', 'DESC']],
     offset,
     limit,
@@ -151,10 +165,18 @@ async function listTickets(user, filters = {}) {
 async function getTicket(user, ticketId) {
   const ticket = await SupportTicket.findByPk(ticketId, {
     include: [
-      { model: User, as: 'user', attributes: ['id', 'fullName'] },
+      { model: User, as: 'user', attributes: ['id', 'fullName', 'phone', 'role'] },
       {
         model: SupportTicketMessage,
         as: 'messages',
+        include: [{ model: User, as: 'sender', attributes: ['id', 'fullName', 'role'] }],
+      },
+      {
+        // Live-chat messages written through the socket flow (chat:send) live
+        // in the messages table; merge both stores so the dashboard sees the
+        // whole conversation regardless of which transport wrote each row.
+        model: Message,
+        as: 'chatMessages',
         include: [{ model: User, as: 'sender', attributes: ['id', 'fullName', 'role'] }],
       },
     ],
@@ -164,12 +186,28 @@ async function getTicket(user, ticketId) {
     throw ApiErrors.forbidden('YOU_CAN_ONLY_VIEW_YOUR_OWN_SUPPORT_TICKETS');
   }
 
-  const sorted = (ticket.messages || []).sort(
-    (a, b) => new Date(a.createdat || a.createdAt) - new Date(b.createdat || b.createdAt)
+  const restMessages = (ticket.messages || []).map((m) => ({
+    ...serializeMessage(m),
+    source: 'reply',
+  }));
+  const chatMessages = (ticket.chatMessages || []).map((m) => ({
+    id: m.id,
+    ticket_id: ticket.id,
+    sender_id: m.senderId,
+    sender_name: m.sender ? m.sender.fullName : null,
+    sender_role: m.sender ? m.sender.role : null,
+    message: m.message,
+    message_type: m.messageType || 'text',
+    created_at: m.createdat || m.createdAt,
+    source: 'chat',
+  }));
+  const merged = [...restMessages, ...chatMessages].sort(
+    (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0)
   );
-  ticket.messages = sorted;
 
-  return { support_ticket: serializeTicket(ticket, { includeMessages: true }) };
+  const serialized = serializeTicket(ticket);
+  serialized.messages = merged;
+  return { support_ticket: serialized };
 }
 
 async function assertTicketExists(ticketId) {

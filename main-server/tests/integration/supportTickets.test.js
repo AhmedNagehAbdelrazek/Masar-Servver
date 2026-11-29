@@ -398,3 +398,97 @@ describe('US5 - staff updates and status flow', () => {
     expect(message.status).toBe(404);
   });
 });
+
+describe('Dashboard ticket inbox support', () => {
+  it('staff list exposes requester role and masked phone', async () => {
+    await SupportTicket.create({
+      userId: PASSENGER_ID,
+      category: 'payments',
+      subject: 'Charge failed',
+      description: 'Card declined',
+      status: 'open',
+      referenceCode: 'TKTINBX01',
+    });
+
+    const res = await getAgent()
+      .get('/api/support-tickets')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(200);
+    const row = res.body.data.find((t) => t.reference_code === 'TKTINBX01');
+    expect(row).toBeTruthy();
+    expect(row.user_name).toBe('Ticket Passenger');
+    expect(row.user_role).toBe('passenger');
+    expect(row.user_phone).not.toBe(PASSENGER_PHONE);
+    expect(row.user_phone).toContain('*');
+  });
+
+  it('detail merges live-chat messages and REST replies chronologically', async () => {
+    const ticket = await SupportTicket.create({
+      userId: PASSENGER_ID,
+      category: 'account',
+      subject: 'Cannot reset password',
+      description: 'OTP never arrives',
+      status: 'open',
+      referenceCode: 'TKTINBX02',
+    });
+
+    // What the user typed in the live mobile chat (messages table).
+    const { Message } = require('../../Models');
+    await Message.create({
+      senderId: PASSENGER_ID,
+      supportTicketId: ticket.id,
+      message: 'hello, I need help',
+      messageType: 'text',
+      createdat: new Date(Date.now() - 60000),
+    });
+    // What staff answered over REST (support_ticket_messages table).
+    const staffReply = await SupportTicketMessage.create({
+      ticketId: ticket.id,
+      senderId: STAFF_ID,
+      message: 'we are on it',
+      createdat: new Date(),
+    });
+
+    const res = await getAgent()
+      .get(`/api/support-tickets/${ticket.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(200);
+    const messages = res.body.support_ticket.messages;
+    expect(messages).toHaveLength(2);
+    expect(messages[0].source).toBe('chat');
+    expect(messages[0].message).toBe('hello, I need help');
+    expect(messages[1].source).toBe('reply');
+    expect(messages[1].message).toBe('we are on it');
+    expect(messages[1].id).toBe(staffReply.id);
+  });
+
+  it('REST staff replies appear in the mobile chat-history endpoint', async () => {
+    const ticket = await SupportTicket.create({
+      userId: PASSENGER_ID,
+      category: 'other',
+      subject: 'Follow-up',
+      description: 'Question',
+      status: 'open',
+      referenceCode: 'TKTINBX03',
+    });
+
+    const res = await getAgent()
+      .post(`/api/support-tickets/${ticket.id}/messages`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ message: 'Here is the answer from support' });
+    expect(res.status).toBe(201);
+
+    // The mobile chat-history endpoint (union of both stores) must show the
+    // staff REST reply, not only the live chat:receive broadcast.
+    const history = await getAgent()
+      .get(`/api/chat/tickets/${ticket.id}/messages`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(history.status).toBe(200);
+    expect(history.body.data).toHaveLength(1);
+    expect(history.body.data[0].message).toBe('Here is the answer from support');
+    expect(history.body.data[0].sender_id).toBe(ADMIN_ID);
+    expect(history.body.data[0].source).toBe('reply');
+  });
+});
