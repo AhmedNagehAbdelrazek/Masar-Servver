@@ -15,6 +15,11 @@ export const USER_STATUS = {
 } as const;
 export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
 
+// A warning is not permanent: it lifts itself after this many days (or earlier
+// when an admin removes it manually from the dashboard). Admins are notified
+// about both paths when the warning is issued.
+export const WARNING_EXPIRY_DAYS = 7;
+
 export const GENDER = {
   MALE: 'male',
   FEMALE: 'female',

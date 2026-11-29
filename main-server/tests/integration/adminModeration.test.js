@@ -122,8 +122,9 @@ describe('PUT /api/admin/users/:user_id', () => {
     expect(res.body.user).toMatchObject({
       id: DRIVER_ID,
       status: 'suspended',
-      updated_by: ADMIN_ID,
     });
+    // updated_by is returned at the top level of the response, not inside user.
+    expect(res.body.updated_by).toBe(ADMIN_ID);
 
     const persisted = await User.findByPk(DRIVER_ID);
     expect(persisted.status).toBe('suspended');

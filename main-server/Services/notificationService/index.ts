@@ -240,6 +240,16 @@ const TEMPLATES = {
       body: 'Your complaint ({category}) is now: {status}. {resolution}',
     },
   },
+  ADMIN_WARNING_ISSUED: {
+    ar: {
+      title: 'تم إصدار إنذار',
+      body: 'تم إصدار إنذار للمستخدم {user_name}. سيُرفع الإنذار تلقائياً بعد {days} أيام، أو يدوياً من صفحة حساب المستخدم.',
+    },
+    en: {
+      title: 'Warning issued',
+      body: 'A warning was issued to {user_name}. It lifts automatically after {days} days, or manually from the user dossier.',
+    },
+  },
   ADMIN_VERIFICATION_NEW: {
     ar: {
       title: 'طلب توثيق جديد',

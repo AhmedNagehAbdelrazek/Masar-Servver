@@ -16,8 +16,7 @@ const {
   Trip,
   TripSeat,
   Notification,
-} = require('../../Models');
-const { generateAccessToken } = require('../setup/helpers');
+} = require('../../Models');const { generateAccessToken } = require('../setup/helpers');
 const { PENALTY_TYPES, SUBSCRIPTION_STATUS, COMPLAINT_STATUS } = require('../../config/constants');
 
 const ADMIN_ID = 'aa000000-0000-4000-8000-000000000001';
@@ -802,5 +801,125 @@ describe('Passenger stop → release cycle', () => {
       .send({ action: 'reactivate' });
     expect(lift.status).toBe(200);
     expect(lift.body.passenger.account_status).toBe('active');
+  });
+});
+
+describe('Warning lifecycle - 7-day auto-expiry', () => {
+  it('issues warnings with a 7-day window and notifies every active admin', async () => {
+    await User.create({
+      id: DRIVER_ID,
+      fullName: 'Warned Driver',
+      phone: DRIVER_PHONE,
+      countryCode: 'JO',
+      role: 'driver',
+      passwordHash: 'hashed',
+    });
+
+    const res = await getAgent()
+      .post('/api/admin/penalties')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ user_id: DRIVER_ID, type: 'warning', reason: 'Rude behavior' });
+    expect(res.status).toBe(200);
+
+    expect(res.body.penalty.ends_at).toBeTruthy();
+    const endsAt = new Date(res.body.penalty.ends_at).getTime();
+    const expected = Date.now() + 7 * 24 * 3600 * 1000;
+    expect(endsAt).toBeGreaterThan(expected - 60 * 1000);
+    expect(endsAt).toBeLessThan(expected + 60 * 1000);
+
+    const user = await User.findByPk(DRIVER_ID);
+    expect(user.status).toBe('warned');
+
+    // The admin notice is fire-and-forget (setImmediate) — poll briefly.
+    let notices = [];
+    for (let attempt = 0; attempt < 20 && notices.length === 0; attempt++) {
+      notices = await Notification.findAll({
+        where: { userId: ADMIN_ID, type: 'ADMIN_WARNING_ISSUED' },
+      });
+      if (notices.length === 0) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(notices.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lifts the warned state automatically once the warning expires', async () => {
+    const { runPenaltyExpiry } = require('../../jobs/penaltyExpiryJob');
+    await User.create({
+      id: PASSENGER_ID,
+      fullName: 'Expiring Passenger',
+      phone: PASSENGER_PHONE,
+      countryCode: 'JO',
+      role: 'passenger',
+      passwordHash: 'hashed',
+      status: 'warned',
+    });
+    await Penalty.create({
+      userId: PASSENGER_ID,
+      type: PENALTY_TYPES.WARNING,
+      reason: 'Old warning',
+      startsAt: new Date(Date.now() - 8 * 24 * 3600 * 1000),
+      endsAt: new Date(Date.now() - 3600 * 1000),
+    });
+
+    const result = await runPenaltyExpiry();
+    expect(result.warning_user_ids).toContain(PASSENGER_ID);
+
+    const user = await User.findByPk(PASSENGER_ID);
+    expect(user.status).toBe('active');
+  });
+
+  it('lifts legacy open-ended warnings older than 7 days', async () => {
+    const { runPenaltyExpiry } = require('../../jobs/penaltyExpiryJob');
+    await User.create({
+      id: PASSENGER_ID,
+      fullName: 'Legacy Warned',
+      phone: PASSENGER_PHONE,
+      countryCode: 'JO',
+      role: 'passenger',
+      passwordHash: 'hashed',
+      status: 'warned',
+    });
+    await Penalty.create({
+      userId: PASSENGER_ID,
+      type: PENALTY_TYPES.WARNING,
+      reason: 'Legacy warning without end date',
+      startsAt: new Date(Date.now() - 9 * 24 * 3600 * 1000),
+      endsAt: null,
+      createdat: new Date(Date.now() - 9 * 24 * 3600 * 1000),
+    });
+
+    const result = await runPenaltyExpiry();
+    expect(result.warning_user_ids).toContain(PASSENGER_ID);
+
+    const user = await User.findByPk(PASSENGER_ID);
+    expect(user.status).toBe('active');
+  });
+
+  it('lets the admin remove a warning manually from the dossier', async () => {
+    await User.create({
+      id: PASSENGER_ID,
+      fullName: 'Manually Unwarned',
+      phone: PASSENGER_PHONE,
+      countryCode: 'JO',
+      role: 'passenger',
+      passwordHash: 'hashed',
+      status: 'warned',
+    });
+    await Penalty.create({
+      userId: PASSENGER_ID,
+      type: PENALTY_TYPES.WARNING,
+      reason: 'Fresh warning',
+      startsAt: new Date(),
+      endsAt: new Date(Date.now() + 7 * 24 * 3600 * 1000),
+    });
+
+    const lift = await getAgent()
+      .post(`/api/admin/passengers/${PASSENGER_ID}/account-status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ action: 'reactivate' });
+    expect(lift.status).toBe(200);
+    expect(lift.body.passenger.account_status).toBe('active');
+
+    const user = await User.findByPk(PASSENGER_ID);
+    expect(user.status).toBe('active');
   });
 });

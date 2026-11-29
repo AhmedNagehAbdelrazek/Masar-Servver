@@ -2,7 +2,7 @@
 import { Op } from 'sequelize';
 import { Penalty, User } from '../Models';
 import { ApiErrors } from '../utils/ApiError';
-import { PENALTY_TYPES, USER_STATUS } from '../config/constants';
+import { PENALTY_TYPES, USER_STATUS, WARNING_EXPIRY_DAYS } from '../config/constants';
 import { parsePagination, buildPagination } from '../utils/pagination';
 import { revoke } from './enforcementService';
 import { revokeUserSessions } from './authService';
@@ -95,6 +95,9 @@ const STATUS_BY_TYPE = {
  * Issue a penalty (contract A11). Append-only: inserts a new Penalty row and
  * syncs `users.status` to reflect the enforcement level. Throws when the user
  * does not exist or a suspension is missing `ends_at` / a ban provides one.
+ * Warnings are not permanent: they expire after WARNING_EXPIRY_DAYS unless an
+ * admin removes them manually, and every active admin is notified of both
+ * paths when the warning is issued.
  */
 async function issue(actorId, payload) {
   const {
@@ -103,9 +106,13 @@ async function issue(actorId, payload) {
     reason,
     details,
     complaint_id: complaintId,
-    ends_at: endsAt,
+    ends_at: requestedEndsAt,
     allow_open_suspension: allowOpenSuspension,
   } = payload;
+  const endsAt =
+    type === PENALTY_TYPES.WARNING && !requestedEndsAt
+      ? new Date(Date.now() + WARNING_EXPIRY_DAYS * 24 * 3600 * 1000).toISOString()
+      : requestedEndsAt;
 
   if (type === PENALTY_TYPES.SUSPENSION && !endsAt && !allowOpenSuspension) {
     throw ApiErrors.validation('ENDS_AT_IS_REQUIRED_FOR_A_SUSPENSION');
@@ -193,6 +200,17 @@ async function issue(actorId, payload) {
     console.warn('[penaltyService] enforcement revocation failed:', err.message);
   }
 
+  // Warnings are time-boxed: tell every active admin (in-app) that the warned
+  // state lifts itself after WARNING_EXPIRY_DAYS, or earlier when an admin
+  // removes it manually from the dashboard.
+  if (type === PENALTY_TYPES.WARNING) {
+    setImmediate(() => {
+      notifyAdminsWarningIssued(user, penalty).catch((err) => {
+        console.warn('[penaltyService] admin warning notification failed:', err.message);
+      });
+    });
+  }
+
   return {
     penalty: {
       id: penalty.id,
@@ -206,6 +224,30 @@ async function issue(actorId, payload) {
     },
     ...(blockedInventory ? { inventory: blockedInventory } : {}),
   };
+}
+
+/** In-app notice to every active admin about a newly issued warning. */
+async function notifyAdminsWarningIssued(user, penalty) {
+  const admins = await User.findAll({
+    where: { role: 'admin', status: USER_STATUS.ACTIVE },
+    attributes: ['id', 'fullName'],
+  });
+  await Promise.allSettled(
+    admins.map((admin) =>
+      notificationService.sendToUser(admin, 'ADMIN_WARNING_ISSUED', {
+        channels: ['in_app'],
+        vars: {
+          user_name: user.fullName || user.phone || 'مستخدم',
+          days: String(WARNING_EXPIRY_DAYS),
+        },
+        data: {
+          user_id: user.id,
+          penalty_id: penalty.id,
+          expires_at: penalty.endsAt,
+        },
+      })
+    )
+  );
 }
 
 module.exports = { listForDriver, issue };
