@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { SubscriptionPlan, PaymentMethod, DriverSubscription, UploadedImage } from '../Models';
+import { SubscriptionPlan, PaymentMethod, DriverSubscription, UploadedImage, PaymentInstruction, sequelize } from '../Models';
 import { Op, fn, col } from 'sequelize';
 import { ApiErrors } from '../utils/ApiError';
 import { REDIS_KEYS, CACHE_TTL } from '../utils/redisKeys';
@@ -355,6 +355,49 @@ async function deactivatePaymentMethod(methodId, actorId) {
   return { message: 'PAYMENT_METHOD_DEACTIVATED' };
 }
 
+// ----- Payment instructions (وسائل وتعليمات الدفع) -----
+
+/**
+ * Ordered instruction lines shown on the dashboard methods tab (and to drivers
+ * via GET /payment-methods). Order is the row's sort_order.
+ */
+async function listPaymentInstructions() {
+  const rows = await PaymentInstruction.findAll({
+    order: [['sort_order', 'ASC'], ['createdat', 'ASC']],
+  });
+  return rows.map((row) => ({ id: row.id, text: row.text, sort_order: row.sortOrder }));
+}
+
+/**
+ * Replace the whole ordered instruction list in one call (the dashboard saves
+ * the full edited list, not per-line patches). Empty list is allowed (clears).
+ */
+async function replacePaymentInstructions(texts, actorId) {
+  const previous = await listPaymentInstructions();
+
+  await sequelize.transaction(async (t) => {
+    await PaymentInstruction.destroy({ where: {}, transaction: t });
+    if (Array.isArray(texts) && texts.length) {
+      await PaymentInstruction.bulkCreate(
+        texts.map((text, index) => ({ text, sortOrder: index })),
+        { transaction: t },
+      );
+    }
+  });
+
+  const instructions = await listPaymentInstructions();
+
+  auditMutation({
+    action: 'payment_instructions.update',
+    actorId,
+    resourceType: 'payment_instructions',
+    resourceId: null,
+    payload: { before: previous.map((i) => i.text), after: instructions.map((i) => i.text) },
+  });
+
+  return instructions;
+}
+
 async function permanentlyDeletePaymentMethod(methodId, actorId) {
   const method = await PaymentMethod.findByPk(methodId);
   if (!method) throw ApiErrors.notFound('PAYMENT_METHOD_NOT_FOUND');
@@ -390,6 +433,8 @@ module.exports = {
   updatePaymentMethod,
   deactivatePaymentMethod,
   permanentlyDeletePaymentMethod,
+  listPaymentInstructions,
+  replacePaymentInstructions,
 };
-export { toPlanDTO, toMethodDTO, getActivePlans, getActivePaymentMethods, listPlans, getFreePlan, updateFreePlan, createPlan, updatePlan, deactivatePlan, permanentlyDeletePlan, listPaymentMethods, createPaymentMethod, updatePaymentMethod, deactivatePaymentMethod, permanentlyDeletePaymentMethod };
+export { toPlanDTO, toMethodDTO, getActivePlans, getActivePaymentMethods, listPlans, getFreePlan, updateFreePlan, createPlan, updatePlan, deactivatePlan, permanentlyDeletePlan, listPaymentMethods, createPaymentMethod, updatePaymentMethod, deactivatePaymentMethod, permanentlyDeletePaymentMethod, listPaymentInstructions, replacePaymentInstructions };
 export default module.exports;

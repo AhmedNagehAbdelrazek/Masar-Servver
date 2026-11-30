@@ -30,6 +30,7 @@ import SubscriptionTransaction from './SubscriptionTransaction';
 import SubscriptionPlan from './SubscriptionPlan';
 import DriverSubscription from './DriverSubscription';
 import PaymentMethod from './PaymentMethod';
+import PaymentInstruction from './PaymentInstruction';
 import NotificationSetting from './NotificationSetting';
 import SupportTicketMessage from './SupportTicketMessage';
 import DeletionRequest from './DeletionRequest';
@@ -224,6 +225,7 @@ export {
   SubscriptionPlan,
   DriverSubscription,
   PaymentMethod,
+  PaymentInstruction,
   NotificationSetting,
   SupportTicketMessage,
   DeletionRequest,
@@ -263,6 +265,7 @@ export default {
   SubscriptionPlan,
   DriverSubscription,
   PaymentMethod,
+  PaymentInstruction,
   NotificationSetting,
   SupportTicketMessage,
   DeletionRequest,
@@ -302,6 +305,7 @@ module.exports = {
   SubscriptionPlan,
   DriverSubscription,
   PaymentMethod,
+  PaymentInstruction,
   NotificationSetting,
   SupportTicketMessage,
   DeletionRequest,

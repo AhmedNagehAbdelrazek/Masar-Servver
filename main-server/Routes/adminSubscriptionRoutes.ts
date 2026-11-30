@@ -4,7 +4,7 @@ import protect from '../middlewares/protect';
 import { roleGuard } from '../middlewares/roleGuard';
 import validate from '../middlewares/validatorMiddleware';
 import * as c from '../Controllers/adminPlanController';
-import { createPlanValidation, updatePlanValidation, planIdValidation, createPaymentMethodValidation, updatePaymentMethodValidation, paymentMethodIdValidation, } from '../utils/validators/planValidator';
+import { createPlanValidation, updatePlanValidation, planIdValidation, createPaymentMethodValidation, updatePaymentMethodValidation, paymentMethodIdValidation, paymentInstructionsValidation, } from '../utils/validators/planValidator';
 import { subscriptionIdValidation, rejectSubscriptionValidation, driverSubscriptionsParamValidation, listSubscriptionsQueryValidation, } from '../utils/validators/subscriptionValidator';
 
 const admin = [protect, roleGuard(['admin'])];
@@ -24,6 +24,10 @@ router.post('/payment-methods', ...admin, ...createPaymentMethodValidation, vali
 router.put('/payment-methods/:method_id', ...admin, ...paymentMethodIdValidation, ...updatePaymentMethodValidation, validate, c.updatePaymentMethod);
 router.delete('/payment-methods/:method_id/permanent', ...admin, ...paymentMethodIdValidation, validate, c.permanentlyDeletePaymentMethod);
 router.delete('/payment-methods/:method_id', ...admin, ...paymentMethodIdValidation, c.deactivatePaymentMethod);
+
+// ===== Payment instructions (وسائل وتعليمات الدفع) =====
+router.get('/payment-instructions', ...admin, c.listPaymentInstructions);
+router.put('/payment-instructions', ...admin, ...paymentInstructionsValidation, validate, c.replacePaymentInstructions);
 
 // ===== Subscription admin workflow (US2) =====
 router.get('/subscriptions/stats', ...admin, c.getSubscriptionStats);

@@ -8,7 +8,8 @@ type AuthRequest = Request & { user?: { id: string; role: string } };
 
 const listActiveMethods = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const methods = await (planService as unknown as { getActivePaymentMethods: () => Promise<unknown> }).getActivePaymentMethods();
-  successResponse(res, { methods });
+  const instructions = await (planService as unknown as { listPaymentInstructions: () => Promise<unknown> }).listPaymentInstructions();
+  successResponse(res, { methods, instructions });
 });
 
 const listAllMethods = catchAsync(async (req: Request, res: Response): Promise<void> => {

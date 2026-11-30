@@ -91,6 +91,19 @@ const permanentlyDeletePaymentMethod = catchAsync(async (req: Request, res: Resp
   successResponse(res, result);
 });
 
+const listPaymentInstructions = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const instructions = await (planService as unknown as { listPaymentInstructions: () => Promise<unknown> }).listPaymentInstructions();
+  successResponse(res, { instructions });
+});
+
+const replacePaymentInstructions = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const { instructions } = req.body as { instructions: string[] };
+  const result = await (planService as unknown as { replacePaymentInstructions: (texts: string[], actorId: string) => Promise<unknown> }).replacePaymentInstructions(instructions, String(authReq.user?.id));
+  (auditService as unknown as { markResource: (res: Response, r: unknown) => void }).markResource(res, { type: 'payment_instructions', id: null });
+  successResponse(res, { instructions: result });
+});
+
 const listPendingSubscriptions = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { status, sort, user_id } = req.query as { status?: string; sort?: string; user_id?: string };
   const pending = await (subscriptionService as unknown as { listPending: (opts: unknown) => Promise<unknown> }).listPending({ status, sort, user_id });
@@ -143,6 +156,8 @@ export {
   updatePaymentMethod,
   deactivatePaymentMethod,
   permanentlyDeletePaymentMethod,
+  listPaymentInstructions,
+  replacePaymentInstructions,
   listPendingSubscriptions,
   listDriverSubscriptions,
   getSubscriptionStats,
@@ -163,6 +178,8 @@ export default {
   updatePaymentMethod,
   deactivatePaymentMethod,
   permanentlyDeletePaymentMethod,
+  listPaymentInstructions,
+  replacePaymentInstructions,
   listPendingSubscriptions,
   listDriverSubscriptions,
   getSubscriptionStats,

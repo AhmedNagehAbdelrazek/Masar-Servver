@@ -229,17 +229,32 @@ export const paymentMethodIdValidation: ValidationChain[] = [
   param('method_id').isUUID().withMessage(V.PAYMENT_METHOD_ID_MUST_BE_A_VALID_UUID),
 ];
 
+// The dashboard saves the whole ordered instruction list in one call; each line
+// is a trimmed non-empty string (same shape as plan features).
+export const paymentInstructionsValidation: ValidationChain[] = [
+  body('instructions')
+    .isArray({ min: 0, max: 20 }).withMessage(V.INSTRUCTIONS_MUST_BE_AN_ARRAY)
+    .custom((arr: unknown) => {
+      if (!(arr as unknown[]).every((f) => typeof f === 'string' && (f as string).trim().length > 0 && (f as string).trim().length <= 200)) {
+        throw new Error(V.EACH_INSTRUCTION_MUST_BE_A_NON_EMPTY_STRING_OF_AT_MOST_1000);
+      }
+      return true;
+    })
+    // Runs even when the checks above failed, so only map real arrays.
+    .customSanitizer((arr: unknown) => (Array.isArray(arr) ? (arr as string[]).map((f) => f.trim()) : arr)),
+];
 
 
 
-const _exported = { createPlanValidation, updatePlanValidation, planIdValidation, createPaymentMethodValidation, updatePaymentMethodValidation, paymentMethodIdValidation };
+
+const _exported = { createPlanValidation, updatePlanValidation, planIdValidation, createPaymentMethodValidation, updatePaymentMethodValidation, paymentMethodIdValidation, paymentInstructionsValidation };
 export default _exported;
 
 // CommonJS interop
 // @ts-ignore
 if (typeof module !== 'undefined' && module.exports) {
   // @ts-ignore
-  module.exports = { createPlanValidation, updatePlanValidation, planIdValidation, createPaymentMethodValidation, updatePaymentMethodValidation, paymentMethodIdValidation };
+  module.exports = { createPlanValidation, updatePlanValidation, planIdValidation, createPaymentMethodValidation, updatePaymentMethodValidation, paymentMethodIdValidation, paymentInstructionsValidation };
   // @ts-ignore
   module.exports.createPlanValidation = createPlanValidation;
   // @ts-ignore
@@ -252,6 +267,8 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports.updatePaymentMethodValidation = updatePaymentMethodValidation;
   // @ts-ignore
   module.exports.paymentMethodIdValidation = paymentMethodIdValidation;
+  // @ts-ignore
+  module.exports.paymentInstructionsValidation = paymentInstructionsValidation;
   // @ts-ignore
   module.exports.default = _exported;
 }
