@@ -1,5 +1,5 @@
 const { getAgent } = require('../setup/setup');
-const { User, Vehicle, Trip, TripSeat, TripStop, SubscriptionPlan, DriverSubscription } = require('../../Models');
+const { User, Vehicle, Trip, TripSeat, TripStop, SubscriptionPlan, DriverSubscription, Booking } = require('../../Models');
 const { TRIP_STATUS, SEAT_TYPE, GENDER_PREFERENCE, SUBSCRIPTION_STATUS } = require('../../config/constants');
 const { generateAccessToken } = require('../setup/helpers');
 
@@ -652,5 +652,73 @@ describe('Trip - Driver overlap guard (1h window)', () => {
     const clash = await createTrip(sameWeekdayLater, '11:00');
     expect(clash.status).toBe(409);
     expect(clash.body.code).toBe('TRIP_TIME_OVERLAP');
+  });
+});
+
+describe('Trip - Seat map enrichment (seat ownership)', () => {
+  it('marks taken seats with the holding booking and passenger', async () => {
+    const create = await getAgent()
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${driverToken}`)
+      .send(VALID_TRIP_BODY);
+    expect(create.status).toBe(201);
+    const tripId = create.body.trip_id;
+
+    const lock = await getAgent()
+      .post(`/api/trips/${tripId}/seats/lock`)
+      .set('Authorization', `Bearer ${passengerToken}`)
+      .send({ seat_number: 2 });
+    expect(lock.status).toBe(200);
+
+    const booking = await getAgent()
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${passengerToken}`)
+      .send({ trip_id: tripId, seat_numbers: [2], agreed_fare: '15.50' });
+    expect(booking.status).toBe(201);
+
+    const bookingRow = await Booking.findByPk(booking.body.booking.id);
+    const heldSeats = bookingRow.seatNumbers && bookingRow.seatNumbers.length > 0
+      ? bookingRow.seatNumbers
+      : [bookingRow.seatNumber];
+
+    const res = await getAgent()
+      .get(`/api/trips/${tripId}/seats`)
+      .set('Authorization', `Bearer ${passengerToken}`);
+    expect(res.status).toBe(200);
+
+    for (const seat of res.body.seats) {
+      if (heldSeats.includes(seat.seat_number)) {
+        expect(seat.booked_by).toBeTruthy();
+        expect(seat.booked_by.booking_id).toBe(bookingRow.id);
+        expect(seat.booked_by.passenger_name).toBe('Test Passenger');
+        expect(seat.booked_by.reference_code).toBe(bookingRow.referenceCode);
+        expect(seat.booked_by.status).toBe('confirmed');
+      } else {
+        expect(seat.booked_by).toBeNull();
+      }
+    }
+
+    // Exactly one seat should be marked as taken (the booked one).
+    const taken = res.body.seats.filter((s) => s.booked_by);
+    expect(taken).toHaveLength(heldSeats.length);
+  });
+
+  it('driver-designated unavailable seats stay anonymous', async () => {
+    const create = await getAgent()
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${driverToken}`)
+      .send(VALID_TRIP_BODY);
+    const tripId = create.body.trip_id;
+
+    const res = await getAgent()
+      .get(`/api/trips/${tripId}/seats`)
+      .set('Authorization', `Bearer ${driverToken}`);
+    expect(res.status).toBe(200);
+
+    const blockedByDesign = res.body.seats.find(
+      (s) => s.seat_type === 'unavailable' && !s.was_available
+    );
+    expect(blockedByDesign).toBeTruthy();
+    expect(blockedByDesign.booked_by).toBeNull();
   });
 });

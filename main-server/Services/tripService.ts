@@ -993,6 +993,36 @@ const getTripSeats = async (tripId) => {
     order: [['seat_number', 'ASC']],
   });
 
+  // Seat ownership: bookings that hold seats (a confirmed booking takes the
+  // seat for the ride; completed/no-show keep theirs so the map stays honest
+  // after the trip ends). Each booking may hold several seat numbers.
+  const holderBookings = await Booking.findAll({
+    where: {
+      tripId: trip.id,
+      status: {
+        [Op.in]: [BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.COMPLETED, BOOKING_STATUS.NO_SHOW],
+      },
+    },
+    include: [{ model: User, as: 'passenger', attributes: ['id', 'fullName'] }],
+    order: [['createdat', 'ASC']],
+  });
+  const holderBySeat = new Map();
+  for (const booking of holderBookings) {
+    const heldSeats = (booking.seatNumbers && booking.seatNumbers.length > 0)
+      ? booking.seatNumbers
+      : (booking.seatNumber != null ? [booking.seatNumber] : []);
+    for (const seatNumber of heldSeats) {
+      if (holderBySeat.has(seatNumber)) continue;
+      holderBySeat.set(seatNumber, {
+        booking_id: booking.id,
+        reference_code: booking.referenceCode || null,
+        status: booking.status,
+        passenger_id: booking.passenger ? booking.passenger.id : null,
+        passenger_name: booking.passenger ? booking.passenger.fullName : null,
+      });
+    }
+  }
+
   // Enrich with lock info (best-effort, never throws)
   const seats = await Promise.all(
     seatRows.map(async (s) => {
@@ -1015,6 +1045,7 @@ const getTripSeats = async (tripId) => {
         is_locked: locked,
         locked_by: lockedBy,
         locked_expires_at: expiresAt,
+        booked_by: holderBySeat.get(s.seatNumber) || null,
       };
     })
   );
