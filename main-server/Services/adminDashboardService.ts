@@ -282,6 +282,13 @@ function tripPassengerAggregates(tripIds) {
   });
 }
 
+// Trips carry exactly one driver seat (enforced at creation), so the
+// bookable pool is totalSeats - 1. Serializers expose it explicitly so
+// consumers never have to guess whether totals include the driver seat.
+function passengerSeatsOf(trip) {
+  return Math.max(Number(trip.totalSeats) - 1, 0);
+}
+
 function recentTripShape(trip, driver, agg) {
   return {
     trip_id: trip.id,
@@ -290,6 +297,7 @@ function recentTripShape(trip, driver, agg) {
     departure_time: trip.departureTime,
     status: trip.status,
     total_seats: Number(trip.totalSeats),
+    passenger_seats: passengerSeatsOf(trip),
     available_seats: Number(trip.availableSeats),
     seat_price: Number(trip.farePerSeat),
     trip_type: trip.isRecurring ? 'متكرر' : 'فردية',
@@ -857,6 +865,7 @@ async function getTripDetail(tripId, { includeMap = false } = {}) {
       departure_time: trip.departureTime,
       arrival_time: trip.arrivalTime,
       total_seats: Number(trip.totalSeats),
+      passenger_seats: passengerSeatsOf(trip),
       available_seats: Number(trip.availableSeats),
       seat_price: Number(trip.farePerSeat),
       trip_type: trip.isRecurring ? 'متكرر' : 'فردية',

@@ -692,6 +692,13 @@ describe('Trip - Seat map enrichment (seat ownership)', () => {
     expect(res.body.driver.name).toBe('Test Driver');
     expect(res.body.driver.phone).not.toBe(DRIVER_PHONE);
 
+    // Passenger-seat totals exclude the driver seat: 4 vehicle seats =
+    // 1 driver + 3 passenger rows, of which seat 4 is driver-designated
+    // unavailable and seat 2 is taken → exactly 1 bookable seat left.
+    expect(res.body.total_passenger_seats).toBe(3);
+    expect(res.body.available_passenger_seats).toBe(1);
+    expect(res.body.available_passenger_seats).toBe(res.body.available_seats);
+
     for (const seat of res.body.seats) {
       if (heldSeats.includes(seat.seat_number)) {
         expect(seat.booked_by).toBeTruthy();

@@ -1058,11 +1058,18 @@ const getTripSeats = async (tripId) => {
   const emptySeats = seats.filter((s) => s.seat_type === 'available' && !s.is_locked);
   const availableSeats = seats.filter((s) => s.seat_type === 'available');
 
+  // Passenger-seat counts are computed from the actual rows: the driver seat
+  // is never bookable and must never inflate the totals.
+  const passengerRows = seats.filter((s) => s.seat_type !== 'driver');
+  const availablePassengerRows = passengerRows.filter((s) => s.is_available);
+
   return {
     trip_id: trip.id,
     status: trip.status,
     total_seats: trip.totalSeats,
     available_seats: trip.availableSeats,
+    total_passenger_seats: passengerRows.length,
+    available_passenger_seats: availablePassengerRows.length,
     driver: driverUser
       ? {
           id: driverUser.id,
