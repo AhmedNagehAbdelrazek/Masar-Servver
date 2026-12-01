@@ -686,6 +686,12 @@ describe('Trip - Seat map enrichment (seat ownership)', () => {
       .set('Authorization', `Bearer ${passengerToken}`);
     expect(res.status).toBe(200);
 
+    // Driver identity ships with the map for the dashboard profile hover.
+    expect(res.body.driver).toBeTruthy();
+    expect(res.body.driver.id).toBe(DRIVER_ID);
+    expect(res.body.driver.name).toBe('Test Driver');
+    expect(res.body.driver.phone).not.toBe(DRIVER_PHONE);
+
     for (const seat of res.body.seats) {
       if (heldSeats.includes(seat.seat_number)) {
         expect(seat.booked_by).toBeTruthy();

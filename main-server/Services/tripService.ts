@@ -3,6 +3,7 @@ import { Op } from 'sequelize';
 import { ApiErrors } from '../utils/ApiError';
 import { ensureOperational, loadOperationalUser } from '../utils/userAccess';
 import { hasTripDeparted, canRateBooking } from '../utils/tripSchedule';
+import { maskPhone } from '../utils/masking';
 import { TRIP_STATUS, GENDER_PREFERENCE, BOOKING_STATUS, FREE_OFFER_TYPE, PENALTY_TYPES, PENALTY_CATEGORY, PENALTY_SEVERITY, CANCELLATION_ESCALATION, TRIP_DURATION_HOURS, SEAT_TYPE, REQUEST_OFFER_STATUS, PICKUP_STATUS } from '../config/constants';
 import commissionService from './commissionService';
 import notificationService from './notificationService';
@@ -988,6 +989,10 @@ const getTripSeats = async (tripId) => {
   });
   if (!trip) throw ApiErrors.notFound('TRIP_NOT_FOUND');
 
+  const driverUser = await User.findByPk(trip.driverId, {
+    attributes: ['id', 'fullName', 'phone'],
+  });
+
   const seatRows = await TripSeat.findAll({
     where: { tripId: trip.id },
     order: [['seat_number', 'ASC']],
@@ -1058,6 +1063,13 @@ const getTripSeats = async (tripId) => {
     status: trip.status,
     total_seats: trip.totalSeats,
     available_seats: trip.availableSeats,
+    driver: driverUser
+      ? {
+          id: driverUser.id,
+          name: driverUser.fullName || null,
+          phone: maskPhone(driverUser.phone),
+        }
+      : null,
     seats_count: seats.length,
     seats,
     empty_seats: emptySeats,
