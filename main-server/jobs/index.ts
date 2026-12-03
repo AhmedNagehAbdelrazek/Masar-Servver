@@ -12,6 +12,7 @@ import { runDriverStats } from './driverStatsJob';
 import { runTripLifecycle } from './tripLifecycleJob';
 import { runTripReminder } from './tripReminderJob';
 import { runPenaltyExpiry } from './penaltyExpiryJob';
+import { runSeatAvailability } from './seatAvailabilityJob';
 
 interface JobDef {
   schedule: string;
@@ -62,6 +63,10 @@ const JOBS: Record<string, JobDef> = {
   penaltyExpiry: {
     schedule: process.env.JOB_PENALTY_EXPIRY_CRON || '*/5 * * * *',
     task: runPenaltyExpiry,
+  },
+  seatAvailability: {
+    schedule: process.env.JOB_SEAT_AVAILABILITY_CRON || '*/5 * * * *',
+    task: runSeatAvailability,
   },
 };
 
@@ -161,8 +166,8 @@ function startJobs(): boolean | string {
   return started;
 }
 
-export { startJobs, JOBS, runExpirySweep, runExpiryReminder, runLowBalanceWarning, runSosEscalation, runDataRetention, runDriverStats, runTripLifecycle, runTripReminder, runRouteRetry, runActualPath };
-export default { startJobs, JOBS, runExpirySweep, runExpiryReminder, runLowBalanceWarning, runSosEscalation, runDataRetention, runDriverStats, runTripLifecycle, runTripReminder, runRouteRetry, runActualPath };
+export { startJobs, JOBS, runExpirySweep, runExpiryReminder, runLowBalanceWarning, runSosEscalation, runDataRetention, runDriverStats, runTripLifecycle, runTripReminder, runRouteRetry, runActualPath, runPenaltyExpiry, runSeatAvailability };
+export default { startJobs, JOBS, runExpirySweep, runExpiryReminder, runLowBalanceWarning, runSosEscalation, runDataRetention, runDriverStats, runTripLifecycle, runTripReminder, runRouteRetry, runActualPath, runPenaltyExpiry, runSeatAvailability };
 module.exports = {
   startJobs,
   JOBS,
@@ -176,4 +181,6 @@ module.exports = {
   runTripReminder,
   runRouteRetry,
   runActualPath,
+  runPenaltyExpiry,
+  runSeatAvailability,
 };
