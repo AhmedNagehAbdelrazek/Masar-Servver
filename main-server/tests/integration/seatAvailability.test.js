@@ -228,4 +228,31 @@ describe('Seat availability reconciliation job', () => {
     // Stays unavailable (driver designation), not resurrected as available.
     expect(seat.seatType).toBe('unavailable');
   });
+
+  it('releases ghost seats on a cancelled trip too', async () => {
+    const lock = await getAgent()
+      .post(`/api/trips/${tripId}/seats/lock`)
+      .set('Authorization', `Bearer ${passengerToken}`)
+      .send({ seat_number: 2 });
+    expect(lock.status).toBe(200);
+    const booking = await getAgent()
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${passengerToken}`)
+      .send({ trip_id: tripId, seat_numbers: [2], agreed_fare: '10.00' });
+    expect(booking.status).toBe(201);
+
+    // Trip gets cancelled, then the booking disappears out-of-band — the
+    // ghost seat must still be released even though the trip is terminal.
+    await Trip.findByPk(tripId).then((t) => t.update({ status: 'cancelled' }));
+    const row = await Booking.findByPk(booking.body.booking.id);
+    await row.update({ status: 'cancelled' });
+
+    const result = await runSeatAvailability();
+    expect(result.seats_released).toBeGreaterThanOrEqual(1);
+
+    const seat = await TripSeat.findOne({ where: { tripId, seatNumber: 2 } });
+    expect(seat.seatType).toBe('available');
+    const trip = await Trip.findByPk(tripId);
+    expect(Number(trip.availableSeats)).toBe(3);
+  });
 });

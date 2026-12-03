@@ -1042,15 +1042,26 @@ const getTripSeats = async (tripId) => {
       } catch (_err) {
         // redis offline - treat as unlocked
       }
+      const heldByBooking = holderBySeat.has(s.seatNumber);
+      // Ghost-seat guard: an originally-bookable seat marked unavailable with
+      // no holding booking and no lock is leftover drift (e.g. a booking that
+      // vanished out-of-band). Report it as empty so the map stays truthful
+      // even before the reconciliation job repairs the stored state.
+      const isGhost =
+        s.seatType === SEAT_TYPE.UNAVAILABLE &&
+        Boolean(s.wasAvailable) &&
+        !heldByBooking &&
+        !locked;
+      const effectiveType = isGhost ? SEAT_TYPE.AVAILABLE : s.seatType;
       return {
         seat_number: s.seatNumber,
-        seat_type: s.seatType,
+        seat_type: effectiveType,
         was_available: Boolean(s.wasAvailable),
-        is_available: s.seatType === 'available' && !locked,
+        is_available: effectiveType === 'available' && !locked,
         is_locked: locked,
         locked_by: lockedBy,
         locked_expires_at: expiresAt,
-        booked_by: holderBySeat.get(s.seatNumber) || null,
+        booked_by: heldByBooking ? holderBySeat.get(s.seatNumber) : null,
       };
     })
   );
@@ -1059,7 +1070,8 @@ const getTripSeats = async (tripId) => {
   const availableSeats = seats.filter((s) => s.seat_type === 'available');
 
   // Passenger-seat counts are computed from the actual rows: the driver seat
-  // is never bookable and must never inflate the totals.
+  // is never bookable and must never inflate the totals. Ghost-normalized
+  // rows count as available so the numbers match what the map shows.
   const passengerRows = seats.filter((s) => s.seat_type !== 'driver');
   const availablePassengerRows = passengerRows.filter((s) => s.is_available);
 
@@ -1067,7 +1079,7 @@ const getTripSeats = async (tripId) => {
     trip_id: trip.id,
     status: trip.status,
     total_seats: trip.totalSeats,
-    available_seats: trip.availableSeats,
+    available_seats: availablePassengerRows.length,
     total_passenger_seats: passengerRows.length,
     available_passenger_seats: availablePassengerRows.length,
     driver: driverUser

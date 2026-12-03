@@ -716,6 +716,41 @@ describe('Trip - Seat map enrichment (seat ownership)', () => {
     expect(taken).toHaveLength(heldSeats.length);
   });
 
+  it('reports ghost seats as empty before the reconciliation job runs', async () => {
+    const create = await getAgent()
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${driverToken}`)
+      .send(VALID_TRIP_BODY);
+    const tripId = create.body.trip_id;
+
+    const lock = await getAgent()
+      .post(`/api/trips/${tripId}/seats/lock`)
+      .set('Authorization', `Bearer ${passengerToken}`)
+      .send({ seat_number: 2 });
+    expect(lock.status).toBe(200);
+    const booking = await getAgent()
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${passengerToken}`)
+      .send({ trip_id: tripId, seat_numbers: [2], agreed_fare: '15.50' });
+    expect(booking.status).toBe(201);
+
+    // The booking vanishes out-of-band (seat row stays marked unavailable).
+    const row = await Booking.findByPk(booking.body.booking.id);
+    await row.update({ status: 'cancelled' });
+
+    const res = await getAgent()
+      .get(`/api/trips/${tripId}/seats`)
+      .set('Authorization', `Bearer ${driverToken}`);
+    expect(res.status).toBe(200);
+
+    const seat2 = res.body.seats.find((s) => s.seat_number === 2);
+    // Ghost: read-time normalized to available, no holder attached.
+    expect(seat2.seat_type).toBe('available');
+    expect(seat2.is_available).toBe(true);
+    expect(seat2.booked_by).toBeNull();
+    expect(res.body.available_passenger_seats).toBe(2);
+  });
+
   it('driver-designated unavailable seats stay anonymous', async () => {
     const create = await getAgent()
       .post('/api/trips')

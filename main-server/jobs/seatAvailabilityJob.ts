@@ -11,6 +11,17 @@ const LIVE_TRIP_STATUSES = [
   TRIP_STATUS.ONGOING,
 ];
 
+// The sweep also covers terminal trips: a cancelled/completed/abandoned trip
+// can still carry GHOST seats (marked taken with no holding booking), and the
+// seat map reads them. Active bookings (confirmed/completed/no-show) always
+// hold their seats, so nothing historical that actually happened is rewritten.
+const SWEPT_TRIP_STATUSES = [
+  ...LIVE_TRIP_STATUSES,
+  TRIP_STATUS.COMPLETED,
+  TRIP_STATUS.CANCELLED,
+  TRIP_STATUS.ABANDONED,
+];
+
 // Statuses that hold a seat — mirrors the seat-map ownership rules: no-show
 // seats stay consumed by design; a cancelled booking never holds a seat.
 const HOLDER_STATUSES = [
@@ -32,11 +43,12 @@ const HOLDER_STATUSES = [
  * - lingering Redis locks on repaired seats are released (best-effort).
  *
  * Booking rows, trip status, payments and notifications are never touched.
- * Terminal trips are skipped so seat history is preserved.
+ * Terminal trips ARE swept for ghost seats (so the seat map stays honest),
+ * while active bookings on them still hold their seats.
  */
 async function runSeatAvailability() {
   const trips = await Trip.findAll({
-    where: { status: { [Op.in]: LIVE_TRIP_STATUSES } },
+    where: { status: { [Op.in]: SWEPT_TRIP_STATUSES } },
     attributes: ['id', 'availableSeats', 'status'],
   });
 
