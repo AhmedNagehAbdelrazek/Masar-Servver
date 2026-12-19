@@ -42,6 +42,11 @@ function serializePersonalData(user) {
         gender: user.gender ?? null,
         gender_label: genderLabel(user.gender),
         avatar_url: user.avatarUrl ?? null,
+        // Avatar review state: a newly uploaded avatar sits in pending review
+        // until an admin approves it (like the identity documents).
+        avatar_status: user.avatarStatus ?? 'none',
+        pending_avatar_url: user.pendingAvatarUrl ?? null,
+        avatar_rejection_reason: user.avatarRejectionReason ?? null,
         national_id: user.driverProfile?.nationalID ?? null,
     };
 }
@@ -162,7 +167,30 @@ async function updatePersonalData(userId, payload) {
     if (payload.email !== undefined) userAttrs.email = payload.email || null;
     if (payload.phone !== undefined) userAttrs.phone = payload.phone;
     if (payload.age !== undefined) userAttrs.age = payload.age;
-    if (payload.avatar_url !== undefined) userAttrs.avatarUrl = payload.avatar_url;
+
+    // Driver avatars require an admin approval (like the identity documents):
+    // the upload is parked in pending_avatar_url and only an admin decision
+    // promotes it into avatar_url. Re-submitting overwrites the pending one.
+    let avatarSubmitted = false;
+    if (payload.avatar_url !== undefined) {
+        const nextAvatar = payload.avatar_url == null || String(payload.avatar_url).trim() === ''
+            ? null
+            : String(payload.avatar_url).trim();
+        if (nextAvatar === null) {
+            // Clearing the avatar is also a reviewable change.
+            userAttrs.pendingAvatarUrl = null;
+            userAttrs.avatarStatus = 'pending';
+            userAttrs.avatarRejectionReason = null;
+            avatarSubmitted = true;
+        } else if (nextAvatar === user.avatarUrl) {
+            // Same image as the current one — nothing to review.
+        } else {
+            userAttrs.pendingAvatarUrl = nextAvatar;
+            userAttrs.avatarStatus = 'pending';
+            userAttrs.avatarRejectionReason = null;
+            avatarSubmitted = true;
+        }
+    }
 
     const identityChanged = Boolean(
         payload.full_name !== undefined
@@ -224,6 +252,7 @@ async function updatePersonalData(userId, payload) {
         payload: {
             fields: Object.keys(payload),
             requires_verification: requiresVerification,
+            avatar_submitted_for_review: avatarSubmitted,
         },
     });
 
@@ -232,9 +261,12 @@ async function updatePersonalData(userId, payload) {
         ...view,
         verification_status: user.verificationStatus,
         requires_verification: requiresVerification,
+        avatar_submitted_for_review: avatarSubmitted,
         message: requiresVerification
             ? 'تم تحديث بياناتك وإرسالها للمراجعة'
-            : 'تم تحديث البيانات بنجاح',
+            : avatarSubmitted
+                ? 'تم استلام صورتك الشخصية وهي بانتظار مراجعة الإدارة'
+                : 'تم تحديث البيانات بنجاح',
     };
 }
 

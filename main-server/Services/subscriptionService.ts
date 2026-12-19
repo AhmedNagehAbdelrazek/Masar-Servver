@@ -316,7 +316,7 @@ async function getDetail(subscriptionId) {
       {
         model: User,
         as: 'driver',
-        attributes: ['id', 'fullName', 'phone', 'status', 'createdat'],
+        attributes: ['id', 'fullName', 'phone', 'avatarUrl', 'avatarStatus', 'status', 'createdat'],
         include: [{ model: DriverProfile, as: 'driverProfile', attributes: ['nationalID'] }],
       },
       { model: SubscriptionPlan, as: 'plan' },
@@ -356,6 +356,8 @@ async function getDetail(subscriptionId) {
         id: driver.id,
         full_name: driver.fullName,
         phone: maskNationalIDPhone(driver.phone),
+        avatar_url: toAbsoluteMediaUrl(driver.avatarUrl),
+        avatar_status: driver.avatarStatus ?? 'none',
         account_status: driver.status,
         national_id_masked: maskNationalID(profile?.nationalID),
         registered_at: driver.createdat || driver.createdAt,

@@ -13,6 +13,7 @@ import {
 } from '../Models';
 import { parsePagination, buildPagination } from '../utils/pagination';
 import { ApiErrors } from '../utils/ApiError';
+import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
 import { maskPhone } from '../utils/masking';
 import * as penaltyService from './penaltyService';
 import * as adminAuditService from './adminAuditService';
@@ -146,7 +147,7 @@ async function listPassengers(query = {}) {
     where,
     attributes: [
       'id', 'fullName', 'phone', 'email', 'age', 'gender', 'status',
-      'verificationStatus', 'isVerified', 'avgRating', 'createdat',
+      'verificationStatus', 'isVerified', 'avgRating', 'avatarUrl', 'createdat',
     ],
     order: [['createdat', 'DESC']],
     offset,
@@ -174,6 +175,7 @@ async function listPassengers(query = {}) {
       name: u.fullName,
       phone: maskPhone(u.phone),
       phone_full: u.phone,
+      avatar_url: toAbsoluteMediaUrl(u.avatarUrl),
       email: u.email ?? null,
       age: u.age == null ? null : Number(u.age),
       gender: u.gender ?? null,
@@ -241,6 +243,7 @@ async function getOverview(passengerId) {
       full_name: user.fullName,
       phone: maskPhone(user.phone),
       phone_full: user.phone,
+      avatar_url: toAbsoluteMediaUrl(user.avatarUrl),
       email: user.email ?? null,
       age: user.age != null ? Number(user.age) : null,
       gender: user.gender,

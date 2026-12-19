@@ -204,6 +204,13 @@ export const APP_MESSAGES = {
   SUPPORT_TICKET_ID_IS_REQUIRED_FOR_SUPPORT_CHAT: { en: 'support_ticket_id is required for support chat', ar: 'معرف تذكرة الدعم مطلوب لمحادثة الدعم' },
   PROVIDE_MESSAGE_ID_BOOKING_ID_OR_SUPPORT_TICKET_ID: { en: 'Provide message_id, booking_id or support_ticket_id', ar: 'قدم معرف الرسالة أو معرف الحجز أو معرف تذكرة الدعم' },
   PROVIDE_BOOKING_ID_OR_SUPPORT_TICKET_ID: { en: 'Provide booking_id or support_ticket_id', ar: 'قدم معرف الحجز أو معرف تذكرة الدعم' },
+  // Dashboard managers (permission guard)
+  MISSING_PERMISSION: { en: 'You do not have permission to perform this action', ar: 'ليست لديك الصلاحية لتنفيذ هذا الإجراء' },
+  MANAGER_NOT_FOUND: { en: 'Manager not found', ar: 'المدير غير موجود' },
+  YOU_CANNOT_DELETE_YOUR_OWN_ACCOUNT: { en: 'You cannot delete your own account', ar: 'لا يمكنك حذف حسابك الخاص' },
+  // Driver avatar review
+  INVALID_AVATAR_DECISION: { en: 'avatar decision must be approved or rejected', ar: 'يجب أن يكون قرار الصورة approved أو rejected' },
+  NO_PENDING_AVATAR_TO_REVIEW: { en: 'There is no pending avatar to review', ar: 'لا توجد صورة شخصية بانتظار المراجعة' },
   YOU_ARE_NOT_A_MEMBER_OF_THIS_CONVERSATION: { en: 'You are not a member of this conversation', ar: 'أنت لست عضواً في هذه المحادثة' },
   YOU_ARE_NOT_A_MEMBER_OF_THIS_BOOKING_CHAT: { en: 'You are not a member of this booking chat', ar: 'أنت لست عضواً في محادثة الحجز هذه' },
   YOU_ARE_NOT_A_MEMBER_OF_THIS_SUPPORT_TICKET: { en: 'You are not a member of this support ticket', ar: 'أنت لست عضواً في تذكرة الدعم هذه' },

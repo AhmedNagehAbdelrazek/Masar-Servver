@@ -245,7 +245,7 @@ Source: `main-server/config/constants.ts` (368 lines). This is the **options reg
 | `FREE_OFFER_TYPE` | `trips, credit` |
 | `SOS_STATUS/URGENCY` | `pending|acknowledged|resolved|cancelled` |
 | `MESSAGE_TYPE` | `text, image, system` |
-| `NOTIFICATION_TYPE (25)` | includes `subscription_payment, payment_confirmed, TRIP_STARTED, sos_alert (admin-only)`, + spec-013 `pickup_added|pickup_changed|pickup_cancelled|route_updated|driver_nearby|driver_arrived|pickup_missed|next_pickup`, + `driver_nearby_confirm_start|near_dropoff` (proximity prompts), + `NOTIFICATION_CATEGORIES bookings|trips|subscriptions`, group + type labels ar/en |
+| `NOTIFICATION_TYPE (27)` | includes `subscription_payment, payment_confirmed, TRIP_STARTED, sos_alert (admin-only)`, + spec-013 `pickup_added|pickup_changed|pickup_cancelled|route_updated|driver_nearby|driver_arrived|pickup_missed|next_pickup`, + `driver_nearby_confirm_start|near_dropoff` (proximity prompts), + `avatar_approved|avatar_rejected` (driver avatar review), + `NOTIFICATION_CATEGORIES bookings|trips|subscriptions`, group + type labels ar/en |
 | `ROUTE_STATUS` | `pending, ready, failed` (spec 013; failure never blocks publish/booking) |
 | `PICKUP_TYPE` | `stop, custom` (spec 013; drop-offs stay stop-only) |
 | `PICKUP_STATUS` | `pending, arrived, picked_up, missed` (spec 013; driver-driven) |
@@ -355,7 +355,7 @@ Started by `startJobs()` after boot (`jobs/index.js`). Worker thread (`worker.js
 ## 14. Notifications
 
 - `Services/notificationService/` with `sms/push/inApp` channels; FCM + Twilio/log SMS; locale templates `ar` default.
-- 25 `NOTIFICATION_TYPE`s grouped `bookings|trips|subscriptions` with ar/en labels (`GROUP_LABELS`, `TYPE_LABELS`), including spec-013 `pickup_added|pickup_changed|pickup_cancelled|route_updated|driver_nearby|driver_arrived|pickup_missed|next_pickup` plus the proximity prompts `driver_nearby_confirm_start|near_dropoff`.
+- 27 `NOTIFICATION_TYPE`s grouped `bookings|trips|subscriptions` with ar/en labels (`GROUP_LABELS`, `TYPE_LABELS`), including spec-013 `pickup_added|pickup_changed|pickup_cancelled|route_updated|driver_nearby|driver_arrived|pickup_missed|next_pickup` plus the proximity prompts `driver_nearby_confirm_start|near_dropoff` and the avatar-review `avatar_approved|avatar_rejected`.
 - `NotificationSetting` per user+type (`enabledInApp|enabledPush`), defaults all-on, auto-init for new users, partial update, master switch hard-overwrite (010).
 - Delivery respects flags; `sos_alert` admin-only. Best-effort async with retry+audit — mutation always wins.
 
@@ -480,9 +480,9 @@ All under `/api` (`main-server/Routes/index.ts`):
 | `/api/plans` | planRoutes | Plan catalog |
 | `/api/payment-methods` | paymentMethodRoutes | Admin-guarded payment methods |
 | `/api/subscriptions` | subscriptionRoutes | Driver subscriptions (trial, pay, queue, history) |
-| `/api/admin` | adminSubscriptionRoutes + adminModerationRoutes + sosRoutes + adminTripRoutes | Subscription approvals, users/trips moderation, penalties, SOS, read-only trip routes/paths |
+| `/api/admin` | adminSubscriptionRoutes + adminModerationRoutes + sosRoutes + adminTripRoutes + adminManagerRoutes | Subscription approvals, users/trips moderation, penalties, SOS, read-only trip routes/paths. **Managers** (`support`/`moderator` staff with per-resource permission matrices stored in `users.permissions`): `GET /admin/managers/matrix`, `GET/POST /admin/managers`, `PUT /admin/managers/:id`, `POST /admin/managers/:id/password`, `DELETE /admin/managers/:id` — super-admin only. **Permission guard** (`middlewares/permissionGuard.ts`): role `admin` bypasses; staff roles need `${resource}:${action}` in their matrix (default action: GET→read, else update) |
 | `/api/admin/verification` | adminVerificationRoutes | Verification queue approve/reject |
-| `/api/admin/dashboard` | adminDashboardRoutes | Dashboard endpoints (incl. per-driver dossier tabs: trips/evaluations/complaints/account-log/car/documents) |
+| `/api/admin/dashboard` | adminDashboardRoutes | Dashboard endpoints (incl. per-driver dossier tabs: trips/evaluations/complaints/account-log/car/documents). **Driver avatar review**: dossier header carries `avatar_url`/`avatar_status`/`pending_avatar_url`; `POST …/drivers/:id/avatar/approve` promotes the pending upload into `avatar_url`, `POST …/avatar/reject {reason}` clears it and records the reason (driver avatar uploads from `PUT /driver/personal-data` sit in `users.pending_avatar_url` + `avatar_status=pending` until decided — like the document flow; migration 041) |
 | `/api/bookings` | bookingRoutes | Passenger bookings (multi-seat, cancel, driver-profile reveal) + pickup edit, booking route view, ride start/end confirmation (passenger **or** trip driver) |
 | `/api/ride-requests` | rideRequestRoutes | Ride-request board + matches |
 | `/api/offers` | offersRoutes | Request offers + attach |
@@ -533,6 +533,8 @@ All under `/api` (`main-server/Routes/index.ts`):
 | 032-notification-types | No-op by design (read-path defaults cover the 8 new types) |
 | 033…038 | Later fixes/features (driver-profile national-id fix, trip integrity reminders, passenger ride confirmation, trip map route, trip events, passenger-verification backfill) — see files |
 | 039-plan-image | `subscription_plans.image_id` INT FK → `uploaded_images` (package images; dashboard uploads via POST /upload then references the id) |
+| 040-payment-instructions | Payment-instructions storage (dashboard "وسائل وتعليمات الدفع" tab) |
+| 041-staff-permissions-avatar-review | `users.permissions` JSONB (manager permission matrices) + driver avatar review columns (`pending_avatar_url`, `avatar_status`, `avatar_rejection_reason`) |
 
 ---
 

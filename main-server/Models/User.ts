@@ -14,6 +14,10 @@ export interface UserAttributes {
   passwordHash: string;
   age?: number | null;
   avatarUrl?: string | null;
+  pendingAvatarUrl?: string | null;
+  avatarStatus?: string;
+  avatarRejectionReason?: string | null;
+  permissions?: unknown;
   isVerified: boolean;
   verificationStatus: string;
   verificationSubmittedAt?: Date | null;
@@ -33,7 +37,7 @@ export interface UserAttributes {
 }
 
 export interface UserCreationAttributes extends Optional<UserAttributes,
-  'id' | 'fullName' | 'displayName' | 'countryCode' | 'email' | 'gender' | 'age' | 'avatarUrl' | 'isVerified' | 'verificationStatus' | 'verificationSubmittedAt' | 'verificationRejectedAt' | 'verificationRejectionReason' | 'verificationRejectionFields' | 'avgRating' | 'strikes' | 'locale' | 'status' | 'fcmToken' | 'lastLoginAt' | 'totalBalance' | 'isInDebt'
+  'id' | 'fullName' | 'displayName' | 'countryCode' | 'email' | 'gender' | 'age' | 'avatarUrl' | 'pendingAvatarUrl' | 'avatarStatus' | 'avatarRejectionReason' | 'permissions' | 'isVerified' | 'verificationStatus' | 'verificationSubmittedAt' | 'verificationRejectedAt' | 'verificationRejectionReason' | 'verificationRejectionFields' | 'avgRating' | 'strikes' | 'locale' | 'status' | 'fcmToken' | 'lastLoginAt' | 'totalBalance' | 'isInDebt'
 > {}
 
 export class User extends Model<UserAttributes, UserCreationAttributes> implements UserAttributes {
@@ -48,6 +52,10 @@ export class User extends Model<UserAttributes, UserCreationAttributes> implemen
   declare passwordHash: string;
   declare age?: number | null;
   declare avatarUrl?: string | null;
+  declare pendingAvatarUrl?: string | null;
+  declare avatarStatus?: string;
+  declare avatarRejectionReason?: string | null;
+  declare permissions?: unknown;
   declare isVerified: boolean;
   declare verificationStatus: string;
   declare verificationSubmittedAt?: Date | null;
@@ -115,6 +123,30 @@ User.init(
     avatarUrl: {
       type: DataTypes.TEXT,
       allowNull: true,
+    },
+    // Driver avatar review (dashboard approval, like identity documents):
+    // a newly uploaded avatar is parked in pending_avatar_url until an admin
+    // approves it (promoted into avatar_url) or rejects it.
+    pendingAvatarUrl: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    avatarStatus: {
+      type: DataTypes.ENUM('none', 'pending', 'approved', 'rejected'),
+      allowNull: false,
+      defaultValue: 'none',
+    },
+    avatarRejectionReason: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    // Dashboard staff permission matrix (support/moderator managers):
+    // [{ resource: 'drivers', actions: ['read', 'update'] }, ...]. Role
+    // 'admin' always bypasses the permission check.
+    permissions: {
+      type: DataTypes.JSONB,
+      allowNull: false,
+      defaultValue: [],
     },
     isVerified: {
       type: DataTypes.BOOLEAN,

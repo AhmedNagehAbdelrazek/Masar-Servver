@@ -503,6 +503,15 @@ const TEMPLATES = {
     ar: { title: 'أنت قريب من وجهتك', body: 'أنت على بُعد {distance_m} متر من نقطة نزولك ({route}). يمكنك تأكيد نهاية الرحلة الآن.' },
     en: { title: 'Approaching your drop-off', body: 'You are {distance_m} meters from your drop-off point ({route}). You can confirm the ride has ended.' },
   },
+  // Dashboard avatar review (driver avatar approval, like the documents)
+  AVATAR_APPROVED: {
+    ar: { title: 'تم اعتماد صورتك الشخصية', body: 'تم اعتماد صورتك الشخصية الجديدة وستظهر في حسابك.' },
+    en: { title: 'Profile photo approved', body: 'Your new profile photo was approved and is now visible on your account.' },
+  },
+  AVATAR_REJECTED: {
+    ar: { title: 'تم رفض صورتك الشخصية', body: 'تم رفض صورتك الشخصية الجديدة. السبب: {reason}. يمكنك رفع صورة جديدة من حسابك.' },
+    en: { title: 'Profile photo rejected', body: 'Your new profile photo was rejected. Reason: {reason}. You can upload a new one from your account.' },
+  },
 
   ACCOUNT_WARNING: {
     ar: { title: 'تم إصدار إنذار على حسابك', body: 'تم تسجيل إنذار على حسابك. السبب: {reason}. يرجى الالتزام بقواعد المنصة.' },

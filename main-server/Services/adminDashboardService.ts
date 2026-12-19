@@ -570,7 +570,7 @@ async function listDrivers(query) {
 
   const { rows, count } = await User.findAndCountAll({
     where,
-    attributes: ['id', 'fullName', 'phone', 'avgRating', 'totalBalance', 'status', 'verificationStatus', 'createdat'],
+    attributes: ['id', 'fullName', 'phone', 'avatarUrl', 'avatarStatus', 'avgRating', 'totalBalance', 'status', 'verificationStatus', 'createdat'],
     order: [[sortColumn, sortOrder]],
     offset,
     limit,
@@ -640,6 +640,8 @@ async function listDrivers(query) {
         name: u.fullName,
         phone: maskPhone(u.phone),
         phone_full: u.phone,
+        avatar_url: toAbsoluteMediaUrl(u.avatarUrl),
+        avatar_status: u.avatarStatus ?? 'none',
         registration_date: u.createdat,
         avg_rating: Number(u.avgRating || 0),
         total_trips: tripCountByDriver.get(u.id) ?? 0,
@@ -989,6 +991,10 @@ async function getDriverHeader(driverId) {
     gender: driver.gender ?? null,
     city: null,
     avatar_url: toAbsoluteMediaUrl(driver.avatarUrl),
+    // Avatar review state (pending uploads awaiting the admin decision).
+    avatar_status: driver.avatarStatus ?? 'none',
+    pending_avatar_url: driver.pendingAvatarUrl ? toAbsoluteMediaUrl(driver.pendingAvatarUrl) : null,
+    avatar_rejection_reason: driver.avatarRejectionReason ?? null,
     account_status: deriveAccountStatus(driver),
     verification_status: driver.verificationStatus ?? null,
     is_verified: driver.isVerified === true,
@@ -1347,9 +1353,82 @@ async function getCarDetails(driverId) {
 }
 
 async function getDocuments(driverId) {
-  const { profile, vehicle, reviewByKey } = await loadDossierContext(driverId);
+  const { driver, profile, vehicle, reviewByKey } = await loadDossierContext(driverId);
   const groups = await buildDocumentGroups(profile, vehicle, reviewByKey);
-  return { personal_documents: groups.personal_documents, vehicle_documents: groups.vehicle_documents };
+  // The profile photo follows the same approval flow as the documents: the
+  // driver's upload sits in pending_avatar_url until the admin decides.
+  const avatar = {
+    current_url: toAbsoluteMediaUrl(driver.avatarUrl),
+    pending_url: driver.pendingAvatarUrl ? toAbsoluteMediaUrl(driver.pendingAvatarUrl) : null,
+    status: driver.avatarStatus ?? 'none',
+    rejection_reason: driver.avatarRejectionReason ?? null,
+  };
+  return { personal_documents: groups.personal_documents, vehicle_documents: groups.vehicle_documents, avatar };
+}
+
+/**
+ * Approve / reject the driver's pending profile photo. Approval promotes the
+ * pending upload into the live avatar; rejection clears the pending upload
+ * and records the reason. Both notify the driver (in-app + push).
+ */
+async function decideAvatar(adminId, driverId, decision, reason) {
+  if (!['approved', 'rejected'].includes(decision)) {
+    throw ApiErrors.validation('INVALID_AVATAR_DECISION');
+  }
+  const driver = await getDriverOrThrow(driverId);
+  if (!driver.pendingAvatarUrl) {
+    throw ApiErrors.conflict('NO_PENDING_AVATAR_TO_REVIEW');
+  }
+
+  const pendingUrl = driver.pendingAvatarUrl;
+  if (decision === 'approved') {
+    await driver.update({
+      avatarUrl: pendingUrl,
+      pendingAvatarUrl: null,
+      avatarStatus: 'approved',
+      avatarRejectionReason: null,
+    });
+  } else {
+    await driver.update({
+      pendingAvatarUrl: null,
+      avatarStatus: 'rejected',
+      avatarRejectionReason: reason || null,
+    });
+  }
+
+  try {
+    await notificationService.sendToUser(await driver.reload(), decision === 'approved' ? 'AVATAR_APPROVED' : 'AVATAR_REJECTED', {
+      channels: ['in_app', 'push'],
+      ...(decision === 'rejected' ? { vars: { reason: reason || '' } } : {}),
+      data: { driver_id: driverId, source: 'admin_dashboard' },
+    });
+  } catch (err) {
+    console.warn('[adminDashboardService] avatar notification failed:', err.message);
+  }
+
+  await adminAuditService.record({
+    actorId: adminId,
+    userId: driverId,
+    action: decision === 'approved' ? 'avatar_approved' : 'avatar_rejected',
+    before: { avatar_status: 'pending', pending_avatar_url: pendingUrl },
+    after: {
+      avatar_status: decision,
+      avatar_url: decision === 'approved' ? pendingUrl : driver.avatarUrl,
+    },
+    reason: decision === 'rejected' ? (reason || null) : null,
+    source: 'admin_driver_avatar',
+  });
+
+  return {
+    avatar: {
+      status: decision,
+      avatar_url: decision === 'approved' ? toAbsoluteMediaUrl(pendingUrl) : toAbsoluteMediaUrl(driver.avatarUrl),
+      pending_url: null,
+      rejection_reason: decision === 'rejected' ? (reason || null) : null,
+      decided_by: adminId,
+      decided_at: new Date(),
+    },
+  };
 }
 
 // ===== US4: Actions =====
@@ -1754,8 +1833,9 @@ module.exports = {
   setDriverStatus,
   applyStandingAction,
   decideDocument,
+  decideAvatar,
   syncVerificationFromDocuments,
   listReservations,
 };
-export { DOCUMENT_KEYS, ALL_DOCUMENT_KEYS, deriveAccountStatus, getSummary, getRecentTrips, getTopRoutes, getPendingRequests, getLatestComplaints, listDrivers, getDriverStats, exportDrivers, sendDriverNotification, cancelTrip, getTripDetail, getDriverHeader, getDriverOverview, listDriverTrips, getDriverEvaluations, listDriverComplaints, getAccountLog, getCarDetails, getDocuments, setDriverStatus, applyStandingAction, decideDocument, syncVerificationFromDocuments, listReservations };
+export { DOCUMENT_KEYS, ALL_DOCUMENT_KEYS, deriveAccountStatus, getSummary, getRecentTrips, getTopRoutes, getPendingRequests, getLatestComplaints, listDrivers, getDriverStats, exportDrivers, sendDriverNotification, cancelTrip, getTripDetail, getDriverHeader, getDriverOverview, listDriverTrips, getDriverEvaluations, listDriverComplaints, getAccountLog, getCarDetails, getDocuments, setDriverStatus, applyStandingAction, decideDocument, decideAvatar, syncVerificationFromDocuments, listReservations };
 export default module.exports;

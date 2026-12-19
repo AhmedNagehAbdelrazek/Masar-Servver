@@ -37,6 +37,7 @@ import favoriteRoutes from './favoriteRoutes';
 import profileRoutes from './profileRoutes';
 import mapsRoutes from './mapsRoutes';
 import adminTripRoutes from './adminTripRoutes';
+import adminManagerRoutes from './adminManagerRoutes';
 
 router.use('/healthz', healthRoutes);
 router.use('/health', realtimeHealthRoutes);
@@ -74,6 +75,7 @@ router.use('/settings/notifications', notificationSettingRoutes);
 router.use('/vehicles', vehicleRoutes);
 router.use('/maps', mapsRoutes);
 router.use('/admin', adminTripRoutes);
+router.use('/admin', adminManagerRoutes);
 
 export default router;
 module.exports = router;

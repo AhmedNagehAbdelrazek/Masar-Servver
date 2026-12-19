@@ -192,6 +192,37 @@ const listReservations = catchAsync(async (req: Request, res: Response): Promise
   successResponse(res, result);
 });
 
+const approveDriverAvatar = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const { driver_id } = req.params as { driver_id: string };
+  const result = await (adminDashboardService as unknown as { decideAvatar: (actorId: string, driverId: string, decision: string, reason: string | null) => Promise<unknown> }).decideAvatar(String(authReq.user?.id), driver_id, 'approved', null);
+  (auditService as unknown as { track: (p: unknown) => void }).track({
+    action: 'dashboard.avatar.approve',
+    resourceType: 'user',
+    resourceId: driver_id,
+    actorId: authReq.user?.id,
+    payload: { avatar: 'approved' },
+  });
+  (auditService as unknown as { markResource: (res: Response, r: unknown) => void }).markResource(res, { type: 'driver', id: driver_id });
+  successResponse(res, result);
+});
+
+const rejectDriverAvatar = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const { driver_id } = req.params as { driver_id: string };
+  const { reason } = req.body as { reason?: string };
+  const result = await (adminDashboardService as unknown as { decideAvatar: (actorId: string, driverId: string, decision: string, reason: string | undefined) => Promise<unknown> }).decideAvatar(String(authReq.user?.id), driver_id, 'rejected', reason);
+  (auditService as unknown as { track: (p: unknown) => void }).track({
+    action: 'dashboard.avatar.reject',
+    resourceType: 'user',
+    resourceId: driver_id,
+    actorId: authReq.user?.id,
+    payload: { avatar: 'rejected', reason: reason || null },
+  });
+  (auditService as unknown as { markResource: (res: Response, r: unknown) => void }).markResource(res, { type: 'driver', id: driver_id });
+  successResponse(res, result);
+});
+
 export {
   getSummary,
   getRecentTrips,
@@ -216,6 +247,8 @@ export {
   applyStandingAction,
   approveDocument,
   rejectDocument,
+  approveDriverAvatar,
+  rejectDriverAvatar,
   listReservations,
 };
 
@@ -243,5 +276,7 @@ export default {
   applyStandingAction,
   approveDocument,
   rejectDocument,
+  approveDriverAvatar,
+  rejectDriverAvatar,
   listReservations,
 };

@@ -172,6 +172,32 @@
                     "allowNull": false,
                     "field": "updatedat",
                     "seqType": "Sequelize.DATE"
+                },
+                "permissions": {
+                    "allowNull": false,
+                    "defaultValue": {
+                        "value": []
+                    },
+                    "field": "permissions",
+                    "seqType": "Sequelize.JSONB"
+                },
+                "pendingAvatarUrl": {
+                    "allowNull": true,
+                    "field": "pending_avatar_url",
+                    "seqType": "Sequelize.TEXT"
+                },
+                "avatarStatus": {
+                    "allowNull": false,
+                    "defaultValue": {
+                        "value": "none"
+                    },
+                    "field": "avatar_status",
+                    "seqType": "Sequelize.ENUM('none', 'pending', 'approved', 'rejected')"
+                },
+                "avatarRejectionReason": {
+                    "allowNull": true,
+                    "field": "avatar_rejection_reason",
+                    "seqType": "Sequelize.TEXT"
                 }
             },
             "indexes": []

@@ -286,6 +286,8 @@ export const NOTIFICATION_TYPE = {
   DRIVER_CONFIRM_PASSENGERS: 'driver_confirm_passengers',
   DRIVER_NEARBY_CONFIRM_START: 'driver_nearby_confirm_start',
   NEAR_DROPOFF: 'near_dropoff',
+  AVATAR_APPROVED: 'avatar_approved',
+  AVATAR_REJECTED: 'avatar_rejected',
 } as const;
 export type NotificationType = (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
 
@@ -320,6 +322,8 @@ export const NOTIFICATION_CATEGORIES = {
       NOTIFICATION_TYPE.DRIVER_CONFIRM_PASSENGERS,
       NOTIFICATION_TYPE.DRIVER_NEARBY_CONFIRM_START,
       NOTIFICATION_TYPE.NEAR_DROPOFF,
+      NOTIFICATION_TYPE.AVATAR_APPROVED,
+      NOTIFICATION_TYPE.AVATAR_REJECTED,
     ],
   },
   subscriptions: {
@@ -358,6 +362,8 @@ export const NOTIFICATION_GROUP_LABELS = {
     driver_confirm_passengers: 'تأكيد الركاب',
     driver_nearby_confirm_start: 'السائق قريب لتأكيد البدء',
     near_dropoff: 'قرب نقطة النزول',
+    avatar_approved: 'اعتماد الصورة الشخصية',
+    avatar_rejected: 'رفض الصورة الشخصية',
   },
   en: {
     booking_confirmed: 'New bookings',
@@ -383,6 +389,8 @@ export const NOTIFICATION_GROUP_LABELS = {
     driver_confirm_passengers: 'Confirm passengers',
     driver_nearby_confirm_start: 'Driver close to confirm start',
     near_dropoff: 'Near drop-off',
+    avatar_approved: 'Avatar approved',
+    avatar_rejected: 'Avatar rejected',
   },
 } as const;
 
@@ -415,6 +423,8 @@ export const NOTIFICATION_TYPE_LABELS = {
     next_pickup: 'الصعود التالي',
     driver_nearby_confirm_start: 'السائق قريب لتأكيد البدء',
     near_dropoff: 'قرب نقطة النزول',
+    avatar_approved: 'اعتماد الصورة الشخصية',
+    avatar_rejected: 'رفض الصورة الشخصية',
   },
   en: {
     booking_confirmed: 'Booking confirmed',
@@ -447,6 +457,8 @@ export const NOTIFICATION_TYPE_LABELS = {
     driver_confirm_passengers: 'Confirm passengers',
     driver_nearby_confirm_start: 'Driver close to confirm start',
     near_dropoff: 'Near drop-off',
+    avatar_approved: 'Avatar approved',
+    avatar_rejected: 'Avatar rejected',
   },
 } as const;
 
@@ -458,6 +470,75 @@ export const REQUEST_OFFER_TTL_HOURS: number = 24;
 export const ADMIN_RESOURCES: readonly string[] = ["trip", "reservation"] as const;
 
 export const ADMIN_ACTIONS: readonly string[] = ['create', 'read', 'update', 'delete'] as const;
+
+// ===== Dashboard staff (managers) + permission matrix =====
+// Managers are staff users with the `support` or `moderator` role. The role
+// only opens the door; every admin route also runs the permission guard, and
+// each manager holds a per-resource action set (users.permissions JSONB).
+// Role `admin` is the super admin and always bypasses permission checks.
+export const STAFF_ROLES = {
+  SUPPORT: ROLES.SUPPORT,
+  MODERATOR: ROLES.MODERATOR,
+} as const;
+
+export const PERMISSION_RESOURCES = {
+  DASHBOARD: 'dashboard',
+  DRIVERS: 'drivers',
+  PASSENGERS: 'passengers',
+  TRIPS: 'trips',
+  BOOKINGS: 'bookings',
+  RIDE_REQUESTS: 'ride_requests',
+  PAYMENTS: 'payments',
+  VERIFICATION: 'verification',
+  COMPLAINTS: 'complaints',
+  TICKETS: 'tickets',
+  CONVERSATIONS: 'conversations',
+  DELETION_REQUESTS: 'deletion_requests',
+  USERS: 'users',
+  SOS: 'sos',
+  MANAGERS: 'managers',
+} as const;
+
+// Arabic labels for the dashboard permission matrix (locale 'ar' default).
+export const PERMISSION_RESOURCE_LABELS: Readonly<Record<string, { ar: string; en: string }>> = {
+  dashboard: { ar: 'لوحة التحكم', en: 'Dashboard' },
+  drivers: { ar: 'السائقون', en: 'Drivers' },
+  passengers: { ar: 'الركاب', en: 'Passengers' },
+  trips: { ar: 'الرحلات', en: 'Trips' },
+  bookings: { ar: 'الحجوزات', en: 'Bookings' },
+  ride_requests: { ar: 'طلبات الرحلات', en: 'Ride requests' },
+  payments: { ar: 'الباقات والمدفوعات', en: 'Payments & plans' },
+  verification: { ar: 'التحقق من الوثائق', en: 'Verification' },
+  complaints: { ar: 'الشكاوى', en: 'Complaints' },
+  tickets: { ar: 'تذاكر الدعم', en: 'Support tickets' },
+  conversations: { ar: 'المحادثات', en: 'Conversations' },
+  deletion_requests: { ar: 'طلبات حذف الحساب', en: 'Deletion requests' },
+  users: { ar: 'إدارة المستخدمين', en: 'User management' },
+  sos: { ar: 'حالات الطوارئ', en: 'SOS events' },
+  managers: { ar: 'إدارة المديرين', en: 'Managers' },
+};
+
+export const PERMISSION_ACTIONS = {
+  READ: 'read',
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+} as const;
+
+export const PERMISSION_ACTION_LABELS: Readonly<Record<string, { ar: string; en: string }>> = {
+  read: { ar: 'قراءة', en: 'Read' },
+  create: { ar: 'إنشاء', en: 'Create' },
+  update: { ar: 'تعديل', en: 'Update' },
+  delete: { ar: 'حذف', en: 'Delete' },
+};
+
+// Driver avatar review states (users.avatar_status).
+export const AVATAR_STATUS = {
+  NONE: 'none',
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+} as const;
 
 export const PAGINATION = {
   DEFAULT_PAGE: 1,
