@@ -1,10 +1,10 @@
 // @ts-nocheck
 import { Op } from 'sequelize';
-import { Booking, Trip, User, TripSeat, TripStop, TripAttribute, Rating, Vehicle, DriverProfile, sequelize } from '../Models';
+import { Booking, Trip, User, TripSeat, TripStop, TripAttribute, Rating, Vehicle, DriverProfile, RequestOffer, RideRequest, sequelize } from '../Models';
 import { ApiErrors } from '../utils/ApiError';
 import { ensureOperational, loadDriverUser } from '../utils/userAccess';
 import { parsePagination, buildPagination } from '../utils/pagination';
-import { hasTripDeparted, canRateBooking } from '../utils/tripSchedule';
+import { hasTripDeparted, canRateBooking, buildTodayTripsWhere, parseQueryBoolean } from '../utils/tripSchedule';
 import { maskPhone } from '../utils/masking';
 import { REDIS_KEYS } from '../utils/redisKeys';
 import { deleteKey } from '../config/redis';
@@ -18,7 +18,7 @@ import { generateReferenceCode } from '../utils/referenceCode';
 import homeService, { toTripDetails } from './homeService';
 import realtimeService from './realtimeService';
 import * as tripEventService from './tripEventService';
-import { BOOKING_STATUS, PAYMENT_STATUS, TRIP_STATUS, SEAT_TYPE, USER_STATUS, STOP_TYPE, PICKUP_TYPE, PICKUP_STATUS } from '../config/constants';
+import { BOOKING_STATUS, PAYMENT_STATUS, TRIP_STATUS, SEAT_TYPE, USER_STATUS, STOP_TYPE, PICKUP_TYPE, PICKUP_STATUS, REQUEST_OFFER_STATUS } from '../config/constants';
 import { parseOptionalTimezoneAware } from '../utils/time';
 
 // Reads must return the CURRENT state, not the last cron run: close out
@@ -776,8 +776,19 @@ async function syncBookingsWithTripStatus(passengerId) {
   }
 }
 
+/**
+ * Passenger bookings list (GET /bookings).
+ * Filters: `status`, `trip_id`, plus spec 013 fixes:
+ * - `today=true` — only bookings whose trip runs on the Jordan calendar day
+ *   (recurrence-aware, same definition as the driver my-trips filter);
+ * - `requested=true` — only bookings created from this passenger's accepted
+ *   ride-request offers (the offer row is the request->booking link).
+ * Both narrow the trip side BEFORE pagination so counts stay correct.
+ */
 async function listForPassenger(passengerId, filters = {}) {
-  const { status, trip_id } = filters;
+  const { status, trip_id, today, requested } = filters;
+  const todayFilter = parseQueryBoolean(today) === true;
+  const requestedFilter = parseQueryBoolean(requested) === true;
   const { page, limit, offset } = parsePagination(filters);
 
   // Expiry sweep first: a stale trip must read back in its terminal state.
@@ -795,6 +806,51 @@ async function listForPassenger(passengerId, filters = {}) {
   const where = { passengerId };
   if (status) where.status = status;
   if (trip_id) where.tripId = trip_id;
+
+  if (todayFilter || requestedFilter) {
+    // Scope every narrowing to trips the passenger actually has bookings on.
+    const myTripIds = [
+      ...new Set(
+        (
+          await Booking.findAll({
+            where: { passengerId },
+            attributes: ['tripId'],
+            raw: true,
+          })
+        ).map((r) => r.tripId).filter(Boolean)
+      ),
+    ];
+    let allowedTripIds = myTripIds;
+    if (todayFilter && allowedTripIds.length > 0) {
+      const todayTrips = await Trip.findAll({
+        where: { id: { [Op.in]: allowedTripIds }, ...buildTodayTripsWhere() },
+        attributes: ['id'],
+        raw: true,
+      });
+      allowedTripIds = todayTrips.map((t) => t.id);
+    }
+    if (requestedFilter) {
+      // Bookings materialized from THIS passenger's accepted ride requests.
+      const offers = await RequestOffer.findAll({
+        where: { status: REQUEST_OFFER_STATUS.ACCEPTED, bookingId: { [Op.ne]: null } },
+        include: [{ model: RideRequest, as: 'rideRequest', attributes: [], required: true, where: { passengerId } }],
+        attributes: ['bookingId'],
+        raw: true,
+      });
+      const requestedBookingIds = [...new Set(offers.map((o) => o.bookingId).filter(Boolean))];
+      // Narrow on the booking id itself: the offer points at the exact
+      // booking the request materialized into.
+      where.id = { [Op.in]: requestedBookingIds };
+    }
+    if (todayFilter) {
+      // An explicit trip_id still applies on top of the today window.
+      if (trip_id) {
+        where.tripId = allowedTripIds.includes(trip_id) ? trip_id : { [Op.in]: [] };
+      } else {
+        where.tripId = { [Op.in]: allowedTripIds };
+      }
+    }
+  }
 
   const { rows, count } = await Booking.findAndCountAll({
     where,

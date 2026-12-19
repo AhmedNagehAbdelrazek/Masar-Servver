@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "aa2fc350-c05f-4e31-ba21-18a58eb13b93",
     "name": "Masar API",
-    "description": "Complete API collection for the Masar ride-sharing platform (Driver Flow Audit reorganization, 2026-08-01 + Feature 008: Trip Details, Cancellation & Notification Settings).\n\nBase URL: {{base_url}} (default http://localhost:8000/api).\n\n## Folder organization\n- **Auth (shared)** â€” registration, login, tokens, forgot password, current user.\n- **Driver** â€” Profile & Vehicle, Verification (spec 006: status / submit / resubmit), Trip Management (incl. Get Trip Details, Cancel Trip with Penalty), Dashboard, Bookings, Communication, Ratings & Reviews, Complaints, Penalties, Notifications, Notification Settings, Subscription & Earnings.\n- **Passenger** â€” Trip Discovery, Booking, Tracking, Ratings, Complaints, Request Board, Favorites.\n- **Admin** â€” Subscription Management, Verification Queue, Users Management, Trip Moderation, Arbitration, Penalties, Reports & Analytics.\n\n## Feature 008 â€” Trip Details, Cancellation & Notification Settings\n- **GET /trips/:trip_id** â€” Enhanced with full driver profile, vehicle info, waypoints, attributes, and passenger booking details. Access restricted to trip participants (driver, confirmed passengers, admins).\n- **POST /trips/:trip_id/cancel** â€” New penalty-aware cancellation. Requires reason + optional note. Only allowed when no confirmed bookings exist. Creates penalty record and applies automatic escalation (warning â†’ 7d suspension â†’ 30d suspension). Bans never auto-created.\n- **GET /settings/notifications** â€” Returns all notification types with enabled/disabled state per channel (in_app, push). Falls back to defaults if no settings exist.\n- **PUT /settings/notifications** â€” Upserts notification preferences. Only provided types are updated.\n\n## Notes\n- Requests marked **PROPOSED** (in the description) are not implemented yet; their response examples are proposed designs.\n- Every request carries a success + error example.\n- Verification endpoints use the `{ \"status\": \"success\", \"data\": {...} }` envelope; admin approve/reject return the raw `{ \"driver_id\" | \"vehicle_id\", ... }` payload.\n- Token-setting tests on registration/login flows populate {{access_token}}/{{refresh_token}} automatically.\n- Error envelope: `{ \"status\": \"error\", \"message\": \"...\", \"code\": \"...\" }`.\n\n## Free Plan\n- The free plan is **automatically assigned** to every new driver at signup â€” no manual subscription required.\n- Drivers **cannot** subscribe to the free plan manually (`422 FREE_PLAN_NOT_SUBSCRIBABLE`).\n- The admin can create/update/deactivate the free plan via Admin > Subscription Management.\n- The free plan's `free_offer` configures the number of free trips (`{ \"type\": \"trips\", \"value\": N }`).\n- Once free trips are exhausted, the driver must subscribe to a paid plan to continue.\n\n## Feature 011 — Admin Dashboard API\n- **GET /admin/dashboard/summary** — Global dashboard: KPIs, alerts, top routes, recent trips, pending requests, latest complaints.\n- **GET /admin/dashboard/recent-trips** — Paginated recent trips list.\n- **GET /admin/dashboard/top-routes** — Top 5 frequent routes.\n- **GET /admin/dashboard/pending-requests** — Drivers with pending verification docs.\n- **GET /admin/dashboard/latest-complaints** — Latest complaints.\n- **GET /admin/dashboard/drivers** — Searchable/filterable/sortable driver directory.\n- **GET /admin/dashboard/drivers/stats/summary** — Platform-wide driver stat cards.\n- **GET /admin/dashboard/drivers/:driver_id** — Driver dossier header.\n- **GET /admin/dashboard/drivers/:driver_id/overview** — Personal info, trip stats, balance.\n- **GET /admin/dashboard/drivers/:driver_id/trips** — Driver trips with status/month filters.\n- **GET /admin/dashboard/drivers/:driver_id/evaluations** — Ratings distribution + reviews.\n- **GET /admin/dashboard/drivers/:driver_id/account-log** — Penalties + complaints log.\n- **GET /admin/dashboard/drivers/:driver_id/car** — Car info, photos, document status.\n- **GET /admin/dashboard/drivers/:driver_id/documents** — Personal + vehicle documents.\n- **POST /admin/dashboard/drivers/:driver_id/status** — Set driver account status.\n- **POST /admin/dashboard/drivers/:driver_id/account-status** — Suspend/reactivate/unblock alias.\n- **POST /admin/dashboard/drivers/:driver_id/documents/:key/approve** — Approve document.\n- **POST /admin/dashboard/drivers/:driver_id/documents/:key/reject** — Reject document.\n- **GET /admin/dashboard/reservations** — Reservations list.\n\n## Push Device Registration\n- **POST /notifications/device** - registers or refreshes the FCM token used for push notifications. A token belongs to one app install, so it is detached from the previous account first.\n- **DELETE /notifications/device** - clears the token on logout. The optional `fcm_token` body guards against a stale logout clearing a newer registration.\n\n## Bulk notification actions\nThe collection now includes **PUT /notifications/read-all** and **DELETE /notifications**, and the driver direct-accept endpoint **POST /ride-requests/:request_id/accept** (bodyless or with an optional `trip_id`).\n\n## Passenger Ride Confirmation (2026-11-10)\n- **POST /bookings/:booking_id/ride/start** - passenger confirms boarding.\n- **POST /bookings/:booking_id/ride/end** - passenger confirms leaving and unlocks rating.\n- **POST /trips/:trip_id/confirm-passengers** - driver confirms attendance after trip completion.\n- **tracking:ride_status** socket event with `started`, `ended`, `driver_confirmed`.\n- New notifications: `passenger_ride_start_prompt`, `passenger_ride_end_prompt`, `driver_confirm_passengers`.\n- Driver no-show complaints require a completed trip and a no-show/driver-unconfirmed booking.\n\n## Driver Ride Confirmation & Ratings Timing (2026-11-18)\n- **POST /bookings/:booking_id/ride/start|end** now accept the trip's driver too — the driver confirms boarding / \"passenger finished the ride\" for a passenger who forgot to tap (`confirmed_by: \"driver\"`).\n- **POST /trips/:trip_id/confirm-passengers** with `was_on_trip: true` also sets `passenger_ended_at`, closing the post-trip \"awaiting end\" state.\n- **POST /ratings** works anytime after the trip starts (no end-ride / trip-completion gate); idempotency unchanged.\n\n## Developer Accounts (2026-11-10)\n- Driver: `+962700000001` / `Test@1234`, fixed OTP `000000`.\n- Passenger: `+962700000002` / `Test@1234`, fixed OTP `000000`.\n- **DELETE /admin/users/:user_id** permanently deletes a configured developer account and all history (admin only).",
+    "description": "Complete API collection for the Masar ride-sharing platform (Driver Flow Audit reorganization, 2026-08-01 + Feature 008: Trip Details, Cancellation & Notification Settings).\n\nBase URL: {{base_url}} (default http://localhost:8000/api).\n\n## Folder organization\n- **Auth (shared)** â€” registration, login, tokens, forgot password, current user.\n- **Driver** â€” Profile & Vehicle, Verification (spec 006: status / submit / resubmit), Trip Management (incl. Get Trip Details, Cancel Trip with Penalty), Dashboard, Bookings, Communication, Ratings & Reviews, Complaints, Penalties, Notifications, Notification Settings, Subscription & Earnings.\n- **Passenger** â€” Trip Discovery, Booking, Tracking, Ratings, Complaints, Request Board, Favorites.\n- **Admin** â€” Subscription Management, Verification Queue, Users Management, Trip Moderation, Arbitration, Penalties, Reports & Analytics.\n\n## Feature 008 â€” Trip Details, Cancellation & Notification Settings\n- **GET /trips/:trip_id** â€” Enhanced with full driver profile, vehicle info, waypoints, attributes, and passenger booking details. Access restricted to trip participants (driver, confirmed passengers, admins).\n- **POST /trips/:trip_id/cancel** â€” New penalty-aware cancellation. Requires reason + optional note. Only allowed when no confirmed bookings exist. Creates penalty record and applies automatic escalation (warning â†’ 7d suspension â†’ 30d suspension). Bans never auto-created.\n- **GET /settings/notifications** â€” Returns all notification types with enabled/disabled state per channel (in_app, push). Falls back to defaults if no settings exist.\n- **PUT /settings/notifications** â€” Upserts notification preferences. Only provided types are updated.\n\n## Notes\n- Requests marked **PROPOSED** (in the description) are not implemented yet; their response examples are proposed designs.\n- Every request carries a success + error example.\n- Verification endpoints use the `{ \"status\": \"success\", \"data\": {...} }` envelope; admin approve/reject return the raw `{ \"driver_id\" | \"vehicle_id\", ... }` payload.\n- Token-setting tests on registration/login flows populate {{access_token}}/{{refresh_token}} automatically.\n- Error envelope: `{ \"status\": \"error\", \"message\": \"...\", \"code\": \"...\" }`.\n\n## Free Plan\n- The free plan is **automatically assigned** to every new driver at signup â€” no manual subscription required.\n- Drivers **cannot** subscribe to the free plan manually (`422 FREE_PLAN_NOT_SUBSCRIBABLE`).\n- The admin can create/update/deactivate the free plan via Admin > Subscription Management.\n- The free plan's `free_offer` configures the number of free trips (`{ \"type\": \"trips\", \"value\": N }`).\n- Once free trips are exhausted, the driver must subscribe to a paid plan to continue.\n\n## Feature 011 — Admin Dashboard API\n- **GET /admin/dashboard/summary** — Global dashboard: KPIs, alerts, top routes, recent trips, pending requests, latest complaints.\n- **GET /admin/dashboard/recent-trips** — Paginated recent trips list.\n- **GET /admin/dashboard/top-routes** — Top 5 frequent routes.\n- **GET /admin/dashboard/pending-requests** — Drivers with pending verification docs.\n- **GET /admin/dashboard/latest-complaints** — Latest complaints.\n- **GET /admin/dashboard/drivers** — Searchable/filterable/sortable driver directory.\n- **GET /admin/dashboard/drivers/stats/summary** — Platform-wide driver stat cards.\n- **GET /admin/dashboard/drivers/:driver_id** — Driver dossier header.\n- **GET /admin/dashboard/drivers/:driver_id/overview** — Personal info, trip stats, balance.\n- **GET /admin/dashboard/drivers/:driver_id/trips** — Driver trips with status/month filters.\n- **GET /admin/dashboard/drivers/:driver_id/evaluations** — Ratings distribution + reviews.\n- **GET /admin/dashboard/drivers/:driver_id/account-log** — Penalties + complaints log.\n- **GET /admin/dashboard/drivers/:driver_id/car** — Car info, photos, document status.\n- **GET /admin/dashboard/drivers/:driver_id/documents** — Personal + vehicle documents.\n- **POST /admin/dashboard/drivers/:driver_id/status** — Set driver account status.\n- **POST /admin/dashboard/drivers/:driver_id/account-status** — Suspend/reactivate/unblock alias.\n- **POST /admin/dashboard/drivers/:driver_id/documents/:key/approve** — Approve document.\n- **POST /admin/dashboard/drivers/:driver_id/documents/:key/reject** — Reject document.\n- **GET /admin/dashboard/reservations** — Reservations list.\n\n## Push Device Registration\n- **POST /notifications/device** - registers or refreshes the FCM token used for push notifications. A token belongs to one app install, so it is detached from the previous account first.\n- **DELETE /notifications/device** - clears the token on logout. The optional `fcm_token` body guards against a stale logout clearing a newer registration.\n\n## Bulk notification actions\nThe collection now includes **PUT /notifications/read-all** and **DELETE /notifications**, and the driver direct-accept endpoint **POST /ride-requests/:request_id/accept** (bodyless or with an optional `trip_id`).\n\n## Passenger Ride Confirmation (2026-11-10)\n- **POST /bookings/:booking_id/ride/start** - passenger confirms boarding.\n- **POST /bookings/:booking_id/ride/end** - passenger confirms leaving and unlocks rating.\n- **POST /trips/:trip_id/confirm-passengers** - driver confirms attendance after trip completion.\n- **tracking:ride_status** socket event with `started`, `ended`, `driver_confirmed`.\n- New notifications: `passenger_ride_start_prompt`, `passenger_ride_end_prompt`, `driver_confirm_passengers`.\n- Driver no-show complaints require a completed trip and a no-show/driver-unconfirmed booking.\n\n## Driver Ride Confirmation & Ratings Timing (2026-11-18)\n- **POST /bookings/:booking_id/ride/start|end** now accept the trip's driver too — the driver confirms boarding / \"passenger finished the ride\" for a passenger who forgot to tap (`confirmed_by: \"driver\"`).\n- **POST /trips/:trip_id/confirm-passengers** with `was_on_trip: true` also sets `passenger_ended_at`, closing the post-trip \"awaiting end\" state.\n- **POST /ratings** works anytime after the trip starts (no end-ride / trip-completion gate); idempotency unchanged.\n\n## Developer Accounts (2026-11-10)\n- Driver: `+962700000001` / `Test@1234`, fixed OTP `000000`.\n- Passenger: `+962700000002` / `Test@1234`, fixed OTP `000000`.\n- **DELETE /admin/users/:user_id** permanently deletes a configured developer account and all history (admin only).\n## Trip Filters, Subscription Balances & Chat List (2026-12-19)\n- **Today trips filter**: `GET /trips/driver/my-trips?today=true`, `GET /trips/search/available?today=true`, `GET /bookings?today=true` (Jordan calendar day, recurrence-aware).\n- **Requested trips filter**: `GET /trips/driver/my-trips?requested=true` (driver) and `GET /bookings?requested=true` (passenger bookings created from their accepted ride-request offers).\n- **Driver subscription remaining amounts**: `GET /driver/home` + `GET /driver/subscription` now return `balance` / `plan_name` of the current plan plus `active_plans[]` (remaining balance of every active subscription).\n- **Chat list page**: `GET /api/chat/conversations` (+ `?type=booking|support`) returns booking + support conversations with who/what trip/`is_support`/unread/last message, newest first. Socket `chat:new_message` (both parties, list re-order) and `chat:read_ack` (reader room, badge reset) keep the list live.\n- **New tracking prompts**: one-time `tracking:driver_near_pickup` (~1km from pickup, confirm ride start) and `tracking:near_dropoff` (~1km from drop point, confirm ride end) — see `docs/Realtime_Events.md`.\n",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "28639752",
     "_collection_link": "https://go.postman.co/collection/28639752-aa2fc350-c05f-4e31-ba21-18a58eb13b93?source=collection_link"
@@ -5358,6 +5358,287 @@
               ]
             },
             {
+              "name": "Get Driver Trips (Today)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.environment.get('access_token') ? pm.request.headers.add({ key: 'Authorization', value: 'Bearer ' + pm.environment.get('access_token') }) : console.warn('No access_token set');"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Responds successfully', function () {",
+                      "    pm.response.to.be.oneOf([200, 201]);",
+                      "});",
+                      "pm.test('Returns a JSON body', function () {",
+                      "    pm.expect(pm.response.json()).to.be.an('object');",
+                      "});"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/trips/driver/my-trips?today=true&status=",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "trips",
+                    "driver",
+                    "my-trips"
+                  ],
+                  "query": [
+                    {
+                      "key": "today",
+                      "value": "true",
+                      "description": "true | false (1/0/yes/no/on/off also accepted). Only trips running on the current Jordan calendar day: one-off trips departing today, or a recurring series active today."
+                    },
+                    {
+                      "key": "status",
+                      "value": "",
+                      "description": "(optional) Combine with today: published | full | in_progress | ongoing | completed | abandoned | cancelled"
+                    }
+                  ]
+                },
+                "description": "Get the driver's trips running **today** (Jordan calendar day, Asia/Amman).\n\nRequires role `driver`.\n\n**Query parameters**\n- `today` — `true` restricts the list to the current Jordan day. Recurrence-aware: a one-off trip departing inside the today window, or a recurring series whose first departure already started, repeats on today's weekday and has not ended before today.\n- `status` *(optional)* — combine with the day filter to narrow the lifecycle status.\n\nEach row also carries `is_requested_trip` and `ride_request_ids[]` (trips created from accepted ride requests)."
+              },
+              "response": [
+                {
+                  "name": "Success",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/trips/driver/my-trips?today=true&status=",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "trips",
+                        "driver",
+                        "my-trips"
+                      ],
+                      "query": [
+                        {
+                          "key": "today",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Only trips running on the current Jordan calendar day: one-off trips departing today, or a recurring series active today."
+                        },
+                        {
+                          "key": "status",
+                          "value": "",
+                          "description": "(optional) Combine with today: published | full | in_progress | ongoing | completed | abandoned | cancelled"
+                        }
+                      ]
+                    },
+                    "description": "Get the driver's trips running **today** (Jordan calendar day, Asia/Amman).\n\nRequires role `driver`.\n\n**Query parameters**\n- `today` — `true` restricts the list to the current Jordan day. Recurrence-aware: a one-off trip departing inside the today window, or a recurring series whose first departure already started, repeats on today's weekday and has not ended before today.\n- `status` *(optional)* — combine with the day filter to narrow the lifecycle status.\n\nEach row also carries `is_requested_trip` and `ride_request_ids[]` (trips created from accepted ride requests)."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"trips\": [\n    {\n      \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n      \"origin_city\": \"Amman\",\n      \"origin_area\": \"Abdoun\",\n      \"destination_city\": \"Irbid\",\n      \"destination_area\": null,\n      \"departure_time\": \"2026-12-19T14:00:00.000Z\",\n      \"arrival_time\": null,\n      \"fare_per_seat\": 10,\n      \"total_profit\": 30,\n      \"currency\": \"JOD\",\n      \"total_seats\": 4,\n      \"available_seats\": 2,\n      \"gender_preference\": \"all\",\n      \"is_recurring\": false,\n      \"recurrence_days\": null,\n      \"recurrence_end_date\": null,\n      \"status\": \"published\",\n      \"is_requested_trip\": true,\n      \"ride_request_ids\": [\n        \"7c2d8e9f-0000-4000-8000-000000000002\"\n      ],\n      \"created_at\": \"2026-12-15T09:30:00.000Z\"\n    }\n  ]\n}"
+                },
+                {
+                  "name": "Unauthorized",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/trips/driver/my-trips?today=true&status=",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "trips",
+                        "driver",
+                        "my-trips"
+                      ],
+                      "query": [
+                        {
+                          "key": "today",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Only trips running on the current Jordan calendar day: one-off trips departing today, or a recurring series active today."
+                        },
+                        {
+                          "key": "status",
+                          "value": "",
+                          "description": "(optional) Combine with today: published | full | in_progress | ongoing | completed | abandoned | cancelled"
+                        }
+                      ]
+                    },
+                    "description": "Get the driver's trips running **today** (Jordan calendar day, Asia/Amman).\n\nRequires role `driver`.\n\n**Query parameters**\n- `today` — `true` restricts the list to the current Jordan day. Recurrence-aware: a one-off trip departing inside the today window, or a recurring series whose first departure already started, repeats on today's weekday and has not ended before today.\n- `status` *(optional)* — combine with the day filter to narrow the lifecycle status.\n\nEach row also carries `is_requested_trip` and `ride_request_ids[]` (trips created from accepted ride requests)."
+                  },
+                  "status": "Unauthorized",
+                  "code": 401,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"status\": \"error\",\n  \"message\": \"Unauthorized\",\n  \"code\": \"UNAUTHORIZED\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Get Driver Trips (Requested)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.environment.get('access_token') ? pm.request.headers.add({ key: 'Authorization', value: 'Bearer ' + pm.environment.get('access_token') }) : console.warn('No access_token set');"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Responds successfully', function () {",
+                      "    pm.response.to.be.oneOf([200, 201]);",
+                      "});",
+                      "pm.test('Returns a JSON body', function () {",
+                      "    pm.expect(pm.response.json()).to.be.an('object');",
+                      "});"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/trips/driver/my-trips?requested=true",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "trips",
+                    "driver",
+                    "my-trips"
+                  ],
+                  "query": [
+                    {
+                      "key": "requested",
+                      "value": "true",
+                      "description": "true | false (1/0/yes/no/on/off also accepted). Only trips that materialized from accepted ride requests (at least one accepted offer with a booking on the trip)."
+                    }
+                  ]
+                },
+                "description": "Get the driver's **requested trips** — trips that were created/claimed through accepted ride requests.\n\nRequires role `driver`.\n\n**Query parameters**\n- `requested` — `true` returns only trips with `is_requested_trip: true` (an accepted `RequestOffer` with a booking exists on the trip).\n- `status` *(optional)* — combine with `requested=true`.\n\nThe unfiltered `GET /trips/driver/my-trips` response already flags each trip with `is_requested_trip` and `ride_request_ids[]`, so this filter simply narrows the list."
+              },
+              "response": [
+                {
+                  "name": "Success",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/trips/driver/my-trips?requested=true",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "trips",
+                        "driver",
+                        "my-trips"
+                      ],
+                      "query": [
+                        {
+                          "key": "requested",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Only trips that materialized from accepted ride requests (at least one accepted offer with a booking on the trip)."
+                        }
+                      ]
+                    },
+                    "description": "Get the driver's **requested trips** — trips that were created/claimed through accepted ride requests.\n\nRequires role `driver`.\n\n**Query parameters**\n- `requested` — `true` returns only trips with `is_requested_trip: true` (an accepted `RequestOffer` with a booking exists on the trip).\n- `status` *(optional)* — combine with `requested=true`.\n\nThe unfiltered `GET /trips/driver/my-trips` response already flags each trip with `is_requested_trip` and `ride_request_ids[]`, so this filter simply narrows the list."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"trips\": [\n    {\n      \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n      \"origin_city\": \"Amman\",\n      \"origin_area\": \"Abdoun\",\n      \"destination_city\": \"Irbid\",\n      \"destination_area\": null,\n      \"departure_time\": \"2026-12-19T14:00:00.000Z\",\n      \"arrival_time\": null,\n      \"fare_per_seat\": 10,\n      \"total_profit\": 30,\n      \"currency\": \"JOD\",\n      \"total_seats\": 4,\n      \"available_seats\": 2,\n      \"gender_preference\": \"all\",\n      \"is_recurring\": false,\n      \"recurrence_days\": null,\n      \"recurrence_end_date\": null,\n      \"status\": \"published\",\n      \"is_requested_trip\": true,\n      \"ride_request_ids\": [\n        \"7c2d8e9f-0000-4000-8000-000000000002\"\n      ],\n      \"created_at\": \"2026-12-15T09:30:00.000Z\"\n    }\n  ]\n}"
+                },
+                {
+                  "name": "Unauthorized",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/trips/driver/my-trips?requested=true",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "trips",
+                        "driver",
+                        "my-trips"
+                      ],
+                      "query": [
+                        {
+                          "key": "requested",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Only trips that materialized from accepted ride requests (at least one accepted offer with a booking on the trip)."
+                        }
+                      ]
+                    },
+                    "description": "Get the driver's **requested trips** — trips that were created/claimed through accepted ride requests.\n\nRequires role `driver`.\n\n**Query parameters**\n- `requested` — `true` returns only trips with `is_requested_trip: true` (an accepted `RequestOffer` with a booking exists on the trip).\n- `status` *(optional)* — combine with `requested=true`.\n\nThe unfiltered `GET /trips/driver/my-trips` response already flags each trip with `is_requested_trip` and `ride_request_ids[]`, so this filter simply narrows the list."
+                  },
+                  "status": "Unauthorized",
+                  "code": 401,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"status\": \"error\",\n  \"message\": \"Unauthorized\",\n  \"code\": \"UNAUTHORIZED\"\n}"
+                }
+              ]
+            },
+            {
               "name": "Start Trip",
               "event": [
                 {
@@ -7174,7 +7455,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"driver\": {\n    \"driver_id\": \"00000000-0000-0000-0000-000000000001\",\n    \"full_name\": \"Ahmad Al\",\n    \"profile_picture_url\": null,\n    \"rating\": 4.7,\n    \"total_trips_completed\": 12,\n    \"gender\": \"male\",\n    \"vehicle_seats_number\": 4,\n    \"phone\": \"+962790000000\"\n  },\n  \"subscription\": {\n    \"tier\": \"pro\",\n    \"price\": 16,\n    \"currency\": \"JOD\",\n    \"expires_at\": \"2026-08-30T23:59:59.000Z\",\n    \"days_remaining\": 19\n  },\n  \"next_trip\": {\n    \"trip_id\": \"t_456\",\n    \"origin_city\": \"Amman\",\n    \"origin_area\": null,\n    \"destination_city\": \"Irbid\",\n    \"destination_area\": null,\n    \"departure_time\": \"2026-08-11T08:30:00.000Z\",\n    \"fare_per_seat\": 5,\n    \"currency\": \"JOD\",\n    \"total_seats\": 4,\n    \"available_seats\": 1,\n    \"booked_seats_count\": 1,\n    \"vehicle\": {\n      \"make_model\": \"Toyota Camry\",\n      \"year\": 2023,\n      \"plate_number\": \"12345\",\n      \"color\": \"White\"\n    },\n    \"status\": \"published\",\n    \"passengers\": [\n      {\n        \"booking_id\": \"b_789\",\n        \"passenger_name\": \"Ù…Ø­Ù…Ø¯ Ø®Ø§Ù„Ø¯\",\n        \"seats_booked\": 1,\n        \"seat_numbers\": [2]\n      }\n    ],\n    \"can_start\": true\n  },\n  \"summary\": {\n    \"completed_trips_today\": 2,\n    \"reserved_seats_for_next_trip\": 1,\n    \"trips_today\": 3\n  },\n  \"recent_bookings\": [\n    {\n      \"booking_id\": \"b_789\",\n      \"trip\": {\n        \"trip_id\": \"t_456\",\n        \"origin_city\": \"Amman\",\n        \"destination_city\": \"Irbid\",\n        \"departure_time\": \"2026-08-11T08:30:00.000Z\"\n      },\n      \"passenger_name\": \"Ù…Ø­Ù…Ø¯ Ø®Ø§Ù„Ø¯\",\n      \"seats_booked\": 1,\n      \"seat_numbers\": [2],\n      \"agreed_fare\": 5,\n      \"status\": \"confirmed\",\n      \"created_at\": \"2026-08-10T10:00:00.000Z\"\n    }\n  ]\n}"
+                  "body": "{\n  \"driver\": {\n    \"driver_id\": \"00000000-0000-0000-0000-000000000001\",\n    \"full_name\": \"Ahmad Al\",\n    \"profile_picture_url\": null,\n    \"rating\": 4.7,\n    \"total_trips_completed\": 12,\n    \"gender\": \"male\",\n    \"vehicle_seats_number\": 4,\n    \"phone\": \"+962790000000\"\n  },\n  \"subscription\": {\n    \"tier\": \"pro\",\n    \"price\": 16,\n    \"currency\": \"JOD\",\n    \"expires_at\": \"2026-08-30T23:59:59.000Z\",\n    \"days_remaining\": 19,\n    \"free_trips\": null,\n    \"is_active\": true,\n    \"balance\": 12.4,\n    \"plan_name\": \"Pro\",\n    \"active_plans\": [\n      {\n        \"subscription_id\": \"s_1\",\n        \"plan_name\": \"Pro\",\n        \"period_days\": 30,\n        \"percentage_cut\": 8,\n        \"balance\": 12.4,\n        \"currency\": \"JOD\",\n        \"expires_at\": \"2026-08-30T23:59:59.000Z\",\n        \"days_remaining\": 19,\n        \"free_trips\": null,\n        \"is_current\": true\n      },\n      {\n        \"subscription_id\": \"s_2\",\n        \"plan_name\": \"Free\",\n        \"period_days\": 7,\n        \"percentage_cut\": 15,\n        \"balance\": 5,\n        \"currency\": \"JOD\",\n        \"expires_at\": \"2026-08-20T23:59:59.000Z\",\n        \"days_remaining\": 9,\n        \"free_trips\": null,\n        \"is_current\": false\n      }\n    ]\n  },\n  \"next_trip\": {\n    \"trip_id\": \"t_456\",\n    \"origin_city\": \"Amman\",\n    \"origin_area\": null,\n    \"destination_city\": \"Irbid\",\n    \"destination_area\": null,\n    \"departure_time\": \"2026-08-11T08:30:00.000Z\",\n    \"fare_per_seat\": 5,\n    \"currency\": \"JOD\",\n    \"total_seats\": 4,\n    \"available_seats\": 1,\n    \"booked_seats_count\": 1,\n    \"vehicle\": {\n      \"make_model\": \"Toyota Camry\",\n      \"year\": 2023,\n      \"plate_number\": \"12345\",\n      \"color\": \"White\"\n    },\n    \"status\": \"published\",\n    \"passengers\": [\n      {\n        \"booking_id\": \"b_789\",\n        \"passenger_name\": \"Ù…Ø­Ù…Ø¯ Ø®Ø§Ù„Ø¯\",\n        \"seats_booked\": 1,\n        \"seat_numbers\": [\n          2\n        ]\n      }\n    ],\n    \"can_start\": true\n  },\n  \"summary\": {\n    \"completed_trips_today\": 2,\n    \"reserved_seats_for_next_trip\": 1,\n    \"trips_today\": 3\n  },\n  \"recent_bookings\": [\n    {\n      \"booking_id\": \"b_789\",\n      \"trip\": {\n        \"trip_id\": \"t_456\",\n        \"origin_city\": \"Amman\",\n        \"destination_city\": \"Irbid\",\n        \"departure_time\": \"2026-08-11T08:30:00.000Z\"\n      },\n      \"passenger_name\": \"Ù…Ø­Ù…Ø¯ Ø®Ø§Ù„Ø¯\",\n      \"seats_booked\": 1,\n      \"seat_numbers\": [\n        2\n      ],\n      \"agreed_fare\": 5,\n      \"status\": \"confirmed\",\n      \"created_at\": \"2026-08-10T10:00:00.000Z\"\n    }\n  ]\n}\n"
                 },
                 {
                   "name": "Forbidden",
@@ -7289,7 +7570,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"subscription\": {\n    \"tier\": \"pro\",\n    \"price\": 16,\n    \"currency\": \"JOD\",\n    \"expires_at\": \"2026-08-30T23:59:59.000Z\",\n    \"days_remaining\": 19,\n    \"balance\": 12.4,\n    \"plan_name\": \"Pro\"\n  },\n  \"history\": [\n    {\n      \"id\": \"s_1\",\n      \"plan_name\": \"Pro\",\n      \"period_days\": 30,\n      \"balance\": 12.4,\n      \"status\": \"active\",\n      \"created_at\": \"2026-07-16T10:00:00.000Z\",\n      \"expires_at\": \"2026-08-30T23:59:59.000Z\"\n    }\n  ]\n}"
+                  "body": "{\n  \"subscription\": {\n    \"tier\": \"pro\",\n    \"price\": 16,\n    \"currency\": \"JOD\",\n    \"expires_at\": \"2026-08-30T23:59:59.000Z\",\n    \"days_remaining\": 19,\n    \"balance\": 12.4,\n    \"plan_name\": \"Pro\",\n    \"active_plans\": [\n      {\n        \"subscription_id\": \"s_1\",\n        \"plan_name\": \"Pro\",\n        \"period_days\": 30,\n        \"percentage_cut\": 8,\n        \"balance\": 12.4,\n        \"currency\": \"JOD\",\n        \"expires_at\": \"2026-08-30T23:59:59.000Z\",\n        \"days_remaining\": 19,\n        \"free_trips\": null,\n        \"is_current\": true\n      }\n    ]\n  },\n  \"history\": [\n    {\n      \"id\": \"s_1\",\n      \"plan_name\": \"Pro\",\n      \"period_days\": 30,\n      \"balance\": 12.4,\n      \"status\": \"active\",\n      \"created_at\": \"2026-07-16T10:00:00.000Z\",\n      \"expires_at\": \"2026-08-30T23:59:59.000Z\"\n    }\n  ]\n}\n"
                 },
                 {
                   "name": "Forbidden",
@@ -10362,6 +10643,169 @@
               ]
             },
             {
+              "name": "Search Available Trips (Today)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.environment.get('access_token') ? pm.request.headers.add({ key: 'Authorization', value: 'Bearer ' + pm.environment.get('access_token') }) : console.warn('No access_token set');"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Responds successfully', function () {",
+                      "    pm.response.to.be.oneOf([200, 201]);",
+                      "});",
+                      "pm.test('Returns a JSON body', function () {",
+                      "    pm.expect(pm.response.json()).to.be.an('object');",
+                      "});"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/trips/search/available?today=true&origin_city=Amman&destination_city=Irbid",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "trips",
+                    "search",
+                    "available"
+                  ],
+                  "query": [
+                    {
+                      "key": "today",
+                      "value": "true",
+                      "description": "true | false (1/0/yes/no/on/off also accepted). Restricts the search to the current Jordan calendar day (cannot be combined with date)."
+                    },
+                    {
+                      "key": "origin_city",
+                      "value": "Amman",
+                      "description": "(optional) e.g. Amman. Coordinates take precedence when provided."
+                    },
+                    {
+                      "key": "destination_city",
+                      "value": "Irbid",
+                      "description": "(optional) e.g. Irbid."
+                    }
+                  ]
+                },
+                "description": "Search available trips **for today only** (Jordan calendar day).\n\n**Query parameters**\n- `today` — `true` returns only trips running on the current Jordan day: one-off trips departing today (and still in the future), plus recurring series that repeat on today's weekday.\n- `today` cannot be combined with `date` — the request is rejected with `TODAY_FILTER_CANNOT_BE_COMBINED_WITH_DATE` (422).\n- All other filters behave exactly like `Search Available Trips` (city/coordinates, radius, time window, vehicle type, seats, gender preference).\n\nEach trip is decorated with `is_requested_trip` / `ride_request_ids[]` and `search_match`."
+              },
+              "response": [
+                {
+                  "name": "Success",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/trips/search/available?today=true&origin_city=Amman&destination_city=Irbid",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "trips",
+                        "search",
+                        "available"
+                      ],
+                      "query": [
+                        {
+                          "key": "today",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Restricts the search to the current Jordan calendar day (cannot be combined with date)."
+                        },
+                        {
+                          "key": "origin_city",
+                          "value": "Amman",
+                          "description": "(optional) e.g. Amman. Coordinates take precedence when provided."
+                        },
+                        {
+                          "key": "destination_city",
+                          "value": "Irbid",
+                          "description": "(optional) e.g. Irbid."
+                        }
+                      ]
+                    },
+                    "description": "Search available trips **for today only** (Jordan calendar day).\n\n**Query parameters**\n- `today` — `true` returns only trips running on the current Jordan day: one-off trips departing today (and still in the future), plus recurring series that repeat on today's weekday.\n- `today` cannot be combined with `date` — the request is rejected with `TODAY_FILTER_CANNOT_BE_COMBINED_WITH_DATE` (422).\n- All other filters behave exactly like `Search Available Trips` (city/coordinates, radius, time window, vehicle type, seats, gender preference).\n\nEach trip is decorated with `is_requested_trip` / `ride_request_ids[]` and `search_match`."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"trips\": [\n    {\n      \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000003\",\n      \"origin_city\": \"Amman\",\n      \"destination_city\": \"Irbid\",\n      \"departureTime\": \"2026-12-19T14:00:00.000Z\",\n      \"farePerSeat\": 10,\n      \"currency\": \"JOD\",\n      \"totalSeats\": 4,\n      \"availableSeats\": 2,\n      \"status\": \"published\",\n      \"is_requested_trip\": false,\n      \"ride_request_ids\": [],\n      \"driver\": {\n        \"id\": \"8b1c2d3e-0000-4000-8000-000000000004\",\n        \"full_name\": \"Ahmad Al\",\n        \"rating\": 4.7,\n        \"profile_picture_url\": null,\n        \"gender\": \"male\"\n      },\n      \"search_match\": {\n        \"origin\": {\n          \"distance_m\": 1200\n        },\n        \"destination\": {\n          \"distance_m\": 900\n        }\n      }\n    }\n  ],\n  \"returning_trips\": [],\n  \"search\": {\n    \"origin_radius_m\": 3000,\n    \"destination_radius_m\": 3000,\n    \"widened\": false,\n    \"candidate_count\": 1,\n    \"enroute_enabled\": false\n  }\n}"
+                },
+                {
+                  "name": "Unauthorized",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/trips/search/available?today=true&origin_city=Amman&destination_city=Irbid",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "trips",
+                        "search",
+                        "available"
+                      ],
+                      "query": [
+                        {
+                          "key": "today",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Restricts the search to the current Jordan calendar day (cannot be combined with date)."
+                        },
+                        {
+                          "key": "origin_city",
+                          "value": "Amman",
+                          "description": "(optional) e.g. Amman. Coordinates take precedence when provided."
+                        },
+                        {
+                          "key": "destination_city",
+                          "value": "Irbid",
+                          "description": "(optional) e.g. Irbid."
+                        }
+                      ]
+                    },
+                    "description": "Search available trips **for today only** (Jordan calendar day).\n\n**Query parameters**\n- `today` — `true` returns only trips running on the current Jordan day: one-off trips departing today (and still in the future), plus recurring series that repeat on today's weekday.\n- `today` cannot be combined with `date` — the request is rejected with `TODAY_FILTER_CANNOT_BE_COMBINED_WITH_DATE` (422).\n- All other filters behave exactly like `Search Available Trips` (city/coordinates, radius, time window, vehicle type, seats, gender preference).\n\nEach trip is decorated with `is_requested_trip` / `ride_request_ids[]` and `search_match`."
+                  },
+                  "status": "Unauthorized",
+                  "code": 401,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"status\": \"error\",\n  \"message\": \"Unauthorized\",\n  \"code\": \"UNAUTHORIZED\"\n}"
+                }
+              ]
+            },
+            {
               "name": "Get Trip By ID",
               "event": [
                 {
@@ -11715,6 +12159,320 @@
                       ]
                     },
                     "description": "PROPOSED. List my bookings."
+                  },
+                  "status": "Unauthorized",
+                  "code": 401,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"status\": \"error\",\n  \"message\": \"Unauthorized\",\n  \"code\": \"UNAUTHORIZED\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "My Bookings (Today)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.environment.get('access_token') ? pm.request.headers.add({ key: 'Authorization', value: 'Bearer ' + pm.environment.get('access_token') }) : console.warn('No access_token set');"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Responds successfully', function () {",
+                      "    pm.response.to.be.oneOf([200, 201]);",
+                      "});",
+                      "pm.test('Returns a JSON body', function () {",
+                      "    pm.expect(pm.response.json()).to.be.an('object');",
+                      "});"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings?today=true&page=1&limit=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings"
+                  ],
+                  "query": [
+                    {
+                      "key": "today",
+                      "value": "true",
+                      "description": "true | false (1/0/yes/no/on/off also accepted). Only bookings whose trip runs on the current Jordan calendar day (recurrence-aware)."
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "1-based page number."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Rows per page (max 100)."
+                    }
+                  ]
+                },
+                "description": "List the passenger's bookings whose trip runs **today** (Jordan calendar day, Asia/Amman).\n\n**Query parameters**\n- `today` — `true` narrows to trips departing today (one-off) or recurring series active today. Combine freely with `status` and `trip_id`.\n\nRows use the same enriched shape as `My Bookings` (trip, driver, vehicle, own rating)."
+              },
+              "response": [
+                {
+                  "name": "Success",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/bookings?today=true&page=1&limit=20",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "bookings"
+                      ],
+                      "query": [
+                        {
+                          "key": "today",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Only bookings whose trip runs on the current Jordan calendar day (recurrence-aware)."
+                        },
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "20",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "List the passenger's bookings whose trip runs **today** (Jordan calendar day, Asia/Amman).\n\n**Query parameters**\n- `today` — `true` narrows to trips departing today (one-off) or recurring series active today. Combine freely with `status` and `trip_id`.\n\nRows use the same enriched shape as `My Bookings` (trip, driver, vehicle, own rating)."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"data\": [\n    {\n      \"id\": \"a1b2c3d4-0000-4000-8000-000000000005\",\n      \"reference_code\": \"MSR-FLTODAY1\",\n      \"status\": \"confirmed\",\n      \"ride_status\": \"not_started\",\n      \"seats_booked\": 1,\n      \"seat_numbers\": [\n        2\n      ],\n      \"agreed_fare\": 10,\n      \"currency\": \"JOD\",\n      \"trip\": {\n        \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n        \"origin\": {\n          \"city\": \"Amman\",\n          \"area\": \"Abdoun\"\n        },\n        \"destination\": {\n          \"city\": \"Irbid\"\n        },\n        \"departure_time\": \"2026-12-19T14:00:00.000Z\",\n        \"status\": \"published\"\n      },\n      \"driver\": {\n        \"id\": \"8b1c2d3e-0000-4000-8000-000000000004\",\n        \"full_name\": \"Ahmad Al\",\n        \"rating\": 4.7\n      },\n      \"passenger_rating\": null\n    }\n  ],\n  \"pagination\": {\n    \"page\": 1,\n    \"limit\": 20,\n    \"total\": 1,\n    \"total_pages\": 1\n  }\n}"
+                },
+                {
+                  "name": "Unauthorized",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/bookings?today=true&page=1&limit=20",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "bookings"
+                      ],
+                      "query": [
+                        {
+                          "key": "today",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Only bookings whose trip runs on the current Jordan calendar day (recurrence-aware)."
+                        },
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "20",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "List the passenger's bookings whose trip runs **today** (Jordan calendar day, Asia/Amman).\n\n**Query parameters**\n- `today` — `true` narrows to trips departing today (one-off) or recurring series active today. Combine freely with `status` and `trip_id`.\n\nRows use the same enriched shape as `My Bookings` (trip, driver, vehicle, own rating)."
+                  },
+                  "status": "Unauthorized",
+                  "code": 401,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"status\": \"error\",\n  \"message\": \"Unauthorized\",\n  \"code\": \"UNAUTHORIZED\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "My Bookings (Requested)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.environment.get('access_token') ? pm.request.headers.add({ key: 'Authorization', value: 'Bearer ' + pm.environment.get('access_token') }) : console.warn('No access_token set');"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Responds successfully', function () {",
+                      "    pm.response.to.be.oneOf([200, 201]);",
+                      "});",
+                      "pm.test('Returns a JSON body', function () {",
+                      "    pm.expect(pm.response.json()).to.be.an('object');",
+                      "});"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings?requested=true&page=1&limit=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings"
+                  ],
+                  "query": [
+                    {
+                      "key": "requested",
+                      "value": "true",
+                      "description": "true | false (1/0/yes/no/on/off also accepted). Only bookings materialized from this passenger's accepted ride-request offers."
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "1-based page number."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Rows per page (max 100)."
+                    }
+                  ]
+                },
+                "description": "List the passenger's **requested trips** — bookings that were created when a driver accepted one of the passenger's ride requests (direct accept or attach-offer flow).\n\n**Query parameters**\n- `requested` — `true` returns only bookings linked to an accepted `RequestOffer` owned by this passenger.\n\nCombine with `today=true` to see requested trips running today."
+              },
+              "response": [
+                {
+                  "name": "Success",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/bookings?requested=true&page=1&limit=20",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "bookings"
+                      ],
+                      "query": [
+                        {
+                          "key": "requested",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Only bookings materialized from this passenger's accepted ride-request offers."
+                        },
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "20",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "List the passenger's **requested trips** — bookings that were created when a driver accepted one of the passenger's ride requests (direct accept or attach-offer flow).\n\n**Query parameters**\n- `requested` — `true` returns only bookings linked to an accepted `RequestOffer` owned by this passenger.\n\nCombine with `today=true` to see requested trips running today."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"data\": [\n    {\n      \"id\": \"a1b2c3d4-0000-4000-8000-000000000005\",\n      \"reference_code\": \"MSR-FLTODAY1\",\n      \"status\": \"confirmed\",\n      \"ride_status\": \"not_started\",\n      \"seats_booked\": 1,\n      \"seat_numbers\": [\n        2\n      ],\n      \"agreed_fare\": 10,\n      \"currency\": \"JOD\",\n      \"trip\": {\n        \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n        \"origin\": {\n          \"city\": \"Amman\",\n          \"area\": \"Abdoun\"\n        },\n        \"destination\": {\n          \"city\": \"Irbid\"\n        },\n        \"departure_time\": \"2026-12-19T14:00:00.000Z\",\n        \"status\": \"published\"\n      },\n      \"driver\": {\n        \"id\": \"8b1c2d3e-0000-4000-8000-000000000004\",\n        \"full_name\": \"Ahmad Al\",\n        \"rating\": 4.7\n      },\n      \"passenger_rating\": null\n    }\n  ],\n  \"pagination\": {\n    \"page\": 1,\n    \"limit\": 20,\n    \"total\": 1,\n    \"total_pages\": 1\n  }\n}"
+                },
+                {
+                  "name": "Unauthorized",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/bookings?requested=true&page=1&limit=20",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "bookings"
+                      ],
+                      "query": [
+                        {
+                          "key": "requested",
+                          "value": "true",
+                          "description": "true | false (1/0/yes/no/on/off also accepted). Only bookings materialized from this passenger's accepted ride-request offers."
+                        },
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "20",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "List the passenger's **requested trips** — bookings that were created when a driver accepted one of the passenger's ride requests (direct accept or attach-offer flow).\n\n**Query parameters**\n- `requested` — `true` returns only bookings linked to an accepted `RequestOffer` owned by this passenger.\n\nCombine with `today=true` to see requested trips running today."
                   },
                   "status": "Unauthorized",
                   "code": 401,
@@ -26124,6 +26882,471 @@
         {
           "name": "Communication",
           "item": [
+            {
+              "name": "List Chat Conversations (Support Chats)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.environment.get('access_token') ? pm.request.headers.add({ key: 'Authorization', value: 'Bearer ' + pm.environment.get('access_token') }) : console.warn('No access_token set');"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Responds successfully', function () {",
+                      "    pm.response.to.be.oneOf([200, 201]);",
+                      "});",
+                      "pm.test('Returns a JSON body', function () {",
+                      "    pm.expect(pm.response.json()).to.be.an('object');",
+                      "});"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/chat/conversations?type=support&page=1&limit=30",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "chat",
+                    "conversations"
+                  ],
+                  "query": [
+                    {
+                      "key": "type",
+                      "value": "support",
+                      "description": "support — only support ticket chats."
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "1-based page number."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "30",
+                      "description": "Rows per page (max 100)."
+                    }
+                  ]
+                },
+                "description": "Chat list page filtered to **support chats only** (`conversation_type: \"support\"`, `is_support: true`).\n\nSame shape as `List Chat Conversations`; every row has `support_ticket_id`, `subject`, `category`, `priority`, `ticket_status` and `reference_code`. `chat_open` is false for resolved/closed tickets (history stays readable)."
+              },
+              "response": [
+                {
+                  "name": "Success",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/chat/conversations?type=support&page=1&limit=30",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "chat",
+                        "conversations"
+                      ],
+                      "query": [
+                        {
+                          "key": "type",
+                          "value": "support",
+                          "description": "support — only support ticket chats."
+                        },
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "30",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "Chat list page filtered to **support chats only** (`conversation_type: \"support\"`, `is_support: true`).\n\nSame shape as `List Chat Conversations`; every row has `support_ticket_id`, `subject`, `category`, `priority`, `ticket_status` and `reference_code`. `chat_open` is false for resolved/closed tickets (history stays readable)."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"data\": [\n    {\n      \"conversation_type\": \"booking\",\n      \"is_support\": false,\n      \"chat_id\": \"a1b2c3d4-0000-4000-8000-000000000005\",\n      \"booking_id\": \"a1b2c3d4-0000-4000-8000-000000000005\",\n      \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n      \"chat_open\": true,\n      \"booking_status\": \"confirmed\",\n      \"reference_code\": \"MSR-FLTODAY1\",\n      \"seats_booked\": 1,\n      \"other_participant\": {\n        \"id\": \"8b1c2d3e-0000-4000-8000-000000000004\",\n        \"full_name\": \"Ahmad Al\",\n        \"avatar_url\": null,\n        \"role\": \"driver\"\n      },\n      \"trip\": {\n        \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n        \"origin_city\": \"Amman\",\n        \"origin_area\": \"Abdoun\",\n        \"destination_city\": \"Irbid\",\n        \"destination_area\": null,\n        \"departure_time\": \"2026-12-19T14:00:00.000Z\",\n        \"trip_status\": \"published\"\n      },\n      \"unread_count\": 2,\n      \"last_message\": {\n        \"id\": \"m_001\",\n        \"sender_id\": \"8b1c2d3e-0000-4000-8000-000000000004\",\n        \"sender_name\": \"Ahmad Al\",\n        \"is_mine\": false,\n        \"message\": \"I am close to the pickup point\",\n        \"message_type\": \"text\",\n        \"created_at\": \"2026-12-19T12:00:00.000Z\"\n      },\n      \"last_message_at\": \"2026-12-19T12:00:00.000Z\",\n      \"created_at\": \"2026-12-18T10:00:00.000Z\"\n    },\n    {\n      \"conversation_type\": \"support\",\n      \"is_support\": true,\n      \"chat_id\": \"d4e5f6a7-0000-4000-8000-000000000006\",\n      \"support_ticket_id\": \"d4e5f6a7-0000-4000-8000-000000000006\",\n      \"booking_id\": null,\n      \"trip_id\": null,\n      \"chat_open\": true,\n      \"ticket_status\": \"open\",\n      \"subject\": \"Need help with my account\",\n      \"category\": \"general\",\n      \"priority\": \"medium\",\n      \"reference_code\": \"TKT-000001\",\n      \"other_participant\": null,\n      \"unread_count\": 1,\n      \"last_message\": {\n        \"id\": \"m_002\",\n        \"sender_id\": \"f0e1d2c3-0000-4000-8000-000000000007\",\n        \"sender_name\": \"Masar Support\",\n        \"is_mine\": false,\n        \"message\": \"We are checking your issue\",\n        \"message_type\": \"text\",\n        \"created_at\": \"2026-12-17T08:00:00.000Z\"\n      },\n      \"last_message_at\": \"2026-12-17T08:00:00.000Z\",\n      \"created_at\": \"2026-12-16T08:00:00.000Z\"\n    }\n  ],\n  \"pagination\": {\n    \"page\": 1,\n    \"limit\": 30,\n    \"total\": 2,\n    \"total_pages\": 1\n  }\n}"
+                },
+                {
+                  "name": "Unauthorized",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/chat/conversations?type=support&page=1&limit=30",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "chat",
+                        "conversations"
+                      ],
+                      "query": [
+                        {
+                          "key": "type",
+                          "value": "support",
+                          "description": "support — only support ticket chats."
+                        },
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "30",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "Chat list page filtered to **support chats only** (`conversation_type: \"support\"`, `is_support: true`).\n\nSame shape as `List Chat Conversations`; every row has `support_ticket_id`, `subject`, `category`, `priority`, `ticket_status` and `reference_code`. `chat_open` is false for resolved/closed tickets (history stays readable)."
+                  },
+                  "status": "Unauthorized",
+                  "code": 401,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"status\": \"error\",\n  \"message\": \"Unauthorized\",\n  \"code\": \"UNAUTHORIZED\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "List Chat Conversations (Booking Chats)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.environment.get('access_token') ? pm.request.headers.add({ key: 'Authorization', value: 'Bearer ' + pm.environment.get('access_token') }) : console.warn('No access_token set');"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Responds successfully', function () {",
+                      "    pm.response.to.be.oneOf([200, 201]);",
+                      "});",
+                      "pm.test('Returns a JSON body', function () {",
+                      "    pm.expect(pm.response.json()).to.be.an('object');",
+                      "});"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/chat/conversations?type=booking&page=1&limit=30",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "chat",
+                    "conversations"
+                  ],
+                  "query": [
+                    {
+                      "key": "type",
+                      "value": "booking",
+                      "description": "booking — only booking chats (driver <-> passenger)."
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "1-based page number."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "30",
+                      "description": "Rows per page (max 100)."
+                    }
+                  ]
+                },
+                "description": "Chat list page filtered to **booking chats only** (`conversation_type: \"booking\"`).\n\nSame shape as `List Chat Conversations`; every row has `booking_id`, `trip` and the other party (driver for the passenger, passenger for the driver)."
+              },
+              "response": [
+                {
+                  "name": "Success",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/chat/conversations?type=booking&page=1&limit=30",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "chat",
+                        "conversations"
+                      ],
+                      "query": [
+                        {
+                          "key": "type",
+                          "value": "booking",
+                          "description": "booking — only booking chats (driver <-> passenger)."
+                        },
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "30",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "Chat list page filtered to **booking chats only** (`conversation_type: \"booking\"`).\n\nSame shape as `List Chat Conversations`; every row has `booking_id`, `trip` and the other party (driver for the passenger, passenger for the driver)."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"data\": [\n    {\n      \"conversation_type\": \"booking\",\n      \"is_support\": false,\n      \"chat_id\": \"a1b2c3d4-0000-4000-8000-000000000005\",\n      \"booking_id\": \"a1b2c3d4-0000-4000-8000-000000000005\",\n      \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n      \"chat_open\": true,\n      \"booking_status\": \"confirmed\",\n      \"reference_code\": \"MSR-FLTODAY1\",\n      \"seats_booked\": 1,\n      \"other_participant\": {\n        \"id\": \"8b1c2d3e-0000-4000-8000-000000000004\",\n        \"full_name\": \"Ahmad Al\",\n        \"avatar_url\": null,\n        \"role\": \"driver\"\n      },\n      \"trip\": {\n        \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n        \"origin_city\": \"Amman\",\n        \"origin_area\": \"Abdoun\",\n        \"destination_city\": \"Irbid\",\n        \"destination_area\": null,\n        \"departure_time\": \"2026-12-19T14:00:00.000Z\",\n        \"trip_status\": \"published\"\n      },\n      \"unread_count\": 2,\n      \"last_message\": {\n        \"id\": \"m_001\",\n        \"sender_id\": \"8b1c2d3e-0000-4000-8000-000000000004\",\n        \"sender_name\": \"Ahmad Al\",\n        \"is_mine\": false,\n        \"message\": \"I am close to the pickup point\",\n        \"message_type\": \"text\",\n        \"created_at\": \"2026-12-19T12:00:00.000Z\"\n      },\n      \"last_message_at\": \"2026-12-19T12:00:00.000Z\",\n      \"created_at\": \"2026-12-18T10:00:00.000Z\"\n    },\n    {\n      \"conversation_type\": \"support\",\n      \"is_support\": true,\n      \"chat_id\": \"d4e5f6a7-0000-4000-8000-000000000006\",\n      \"support_ticket_id\": \"d4e5f6a7-0000-4000-8000-000000000006\",\n      \"booking_id\": null,\n      \"trip_id\": null,\n      \"chat_open\": true,\n      \"ticket_status\": \"open\",\n      \"subject\": \"Need help with my account\",\n      \"category\": \"general\",\n      \"priority\": \"medium\",\n      \"reference_code\": \"TKT-000001\",\n      \"other_participant\": null,\n      \"unread_count\": 1,\n      \"last_message\": {\n        \"id\": \"m_002\",\n        \"sender_id\": \"f0e1d2c3-0000-4000-8000-000000000007\",\n        \"sender_name\": \"Masar Support\",\n        \"is_mine\": false,\n        \"message\": \"We are checking your issue\",\n        \"message_type\": \"text\",\n        \"created_at\": \"2026-12-17T08:00:00.000Z\"\n      },\n      \"last_message_at\": \"2026-12-17T08:00:00.000Z\",\n      \"created_at\": \"2026-12-16T08:00:00.000Z\"\n    }\n  ],\n  \"pagination\": {\n    \"page\": 1,\n    \"limit\": 30,\n    \"total\": 2,\n    \"total_pages\": 1\n  }\n}"
+                },
+                {
+                  "name": "Unauthorized",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/chat/conversations?type=booking&page=1&limit=30",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "chat",
+                        "conversations"
+                      ],
+                      "query": [
+                        {
+                          "key": "type",
+                          "value": "booking",
+                          "description": "booking — only booking chats (driver <-> passenger)."
+                        },
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "30",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "Chat list page filtered to **booking chats only** (`conversation_type: \"booking\"`).\n\nSame shape as `List Chat Conversations`; every row has `booking_id`, `trip` and the other party (driver for the passenger, passenger for the driver)."
+                  },
+                  "status": "Unauthorized",
+                  "code": 401,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"status\": \"error\",\n  \"message\": \"Unauthorized\",\n  \"code\": \"UNAUTHORIZED\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "List Chat Conversations",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.environment.get('access_token') ? pm.request.headers.add({ key: 'Authorization', value: 'Bearer ' + pm.environment.get('access_token') }) : console.warn('No access_token set');"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Responds successfully', function () {",
+                      "    pm.response.to.be.oneOf([200, 201]);",
+                      "});",
+                      "pm.test('Returns a JSON body', function () {",
+                      "    pm.expect(pm.response.json()).to.be.an('object');",
+                      "});"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/chat/conversations?page=1&limit=30",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "chat",
+                    "conversations"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "1-based page number."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "30",
+                      "description": "Rows per page (max 100)."
+                    }
+                  ]
+                },
+                "description": "**Chat list page (drivers + passengers).** Every conversation the user can open, ordered by newest activity first:\n\n- **Booking chats** — bookings where the user is the passenger or the trip driver. `conversation_type: \"booking\"`, `is_support: false`.\n- **Support chats** — support tickets owned by the user (or assigned to them for staff roles). `conversation_type: \"support\"`, `is_support: true`.\n\n**Row fields**\n- `chat_id` — the id to open (`booking_id` or `support_ticket_id`).\n- `other_participant` — who: `{ id, full_name, avatar_url, role }` (support chats show the ticket owner for staff; null for the ticket owner).\n- `trip` — what trip: `{ trip_id, origin_city, destination_city, departure_time, trip_status }`.\n- `chat_open` — false once the trip completed/cancelled (booking chats) or the ticket resolved/closed (read-only history).\n- `unread_count` — messages from the other party not yet read.\n- `last_message` — `{ id, sender_id, sender_name, is_mine, message, message_type, created_at }`; `last_message_at` is the sort key.\n\n**Realtime updates for this list** (Socket.IO, personal `user:{id}` room):\n- `chat:new_message` — a message was sent in any conversation (either party); move it to the top and badge it.\n- `chat:read_ack` — mirrored to the reader's own room with `conversation_type`; zero the unread badge."
+              },
+              "response": [
+                {
+                  "name": "Success",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/chat/conversations?page=1&limit=30",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "chat",
+                        "conversations"
+                      ],
+                      "query": [
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "30",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "**Chat list page (drivers + passengers).** Every conversation the user can open, ordered by newest activity first:\n\n- **Booking chats** — bookings where the user is the passenger or the trip driver. `conversation_type: \"booking\"`, `is_support: false`.\n- **Support chats** — support tickets owned by the user (or assigned to them for staff roles). `conversation_type: \"support\"`, `is_support: true`.\n\n**Row fields**\n- `chat_id` — the id to open (`booking_id` or `support_ticket_id`).\n- `other_participant` — who: `{ id, full_name, avatar_url, role }` (support chats show the ticket owner for staff; null for the ticket owner).\n- `trip` — what trip: `{ trip_id, origin_city, destination_city, departure_time, trip_status }`.\n- `chat_open` — false once the trip completed/cancelled (booking chats) or the ticket resolved/closed (read-only history).\n- `unread_count` — messages from the other party not yet read.\n- `last_message` — `{ id, sender_id, sender_name, is_mine, message, message_type, created_at }`; `last_message_at` is the sort key.\n\n**Realtime updates for this list** (Socket.IO, personal `user:{id}` room):\n- `chat:new_message` — a message was sent in any conversation (either party); move it to the top and badge it.\n- `chat:read_ack` — mirrored to the reader's own room with `conversation_type`; zero the unread badge."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"data\": [\n    {\n      \"conversation_type\": \"booking\",\n      \"is_support\": false,\n      \"chat_id\": \"a1b2c3d4-0000-4000-8000-000000000005\",\n      \"booking_id\": \"a1b2c3d4-0000-4000-8000-000000000005\",\n      \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n      \"chat_open\": true,\n      \"booking_status\": \"confirmed\",\n      \"reference_code\": \"MSR-FLTODAY1\",\n      \"seats_booked\": 1,\n      \"other_participant\": {\n        \"id\": \"8b1c2d3e-0000-4000-8000-000000000004\",\n        \"full_name\": \"Ahmad Al\",\n        \"avatar_url\": null,\n        \"role\": \"driver\"\n      },\n      \"trip\": {\n        \"trip_id\": \"3f1a2b4c-0000-4000-8000-000000000001\",\n        \"origin_city\": \"Amman\",\n        \"origin_area\": \"Abdoun\",\n        \"destination_city\": \"Irbid\",\n        \"destination_area\": null,\n        \"departure_time\": \"2026-12-19T14:00:00.000Z\",\n        \"trip_status\": \"published\"\n      },\n      \"unread_count\": 2,\n      \"last_message\": {\n        \"id\": \"m_001\",\n        \"sender_id\": \"8b1c2d3e-0000-4000-8000-000000000004\",\n        \"sender_name\": \"Ahmad Al\",\n        \"is_mine\": false,\n        \"message\": \"I am close to the pickup point\",\n        \"message_type\": \"text\",\n        \"created_at\": \"2026-12-19T12:00:00.000Z\"\n      },\n      \"last_message_at\": \"2026-12-19T12:00:00.000Z\",\n      \"created_at\": \"2026-12-18T10:00:00.000Z\"\n    },\n    {\n      \"conversation_type\": \"support\",\n      \"is_support\": true,\n      \"chat_id\": \"d4e5f6a7-0000-4000-8000-000000000006\",\n      \"support_ticket_id\": \"d4e5f6a7-0000-4000-8000-000000000006\",\n      \"booking_id\": null,\n      \"trip_id\": null,\n      \"chat_open\": true,\n      \"ticket_status\": \"open\",\n      \"subject\": \"Need help with my account\",\n      \"category\": \"general\",\n      \"priority\": \"medium\",\n      \"reference_code\": \"TKT-000001\",\n      \"other_participant\": null,\n      \"unread_count\": 1,\n      \"last_message\": {\n        \"id\": \"m_002\",\n        \"sender_id\": \"f0e1d2c3-0000-4000-8000-000000000007\",\n        \"sender_name\": \"Masar Support\",\n        \"is_mine\": false,\n        \"message\": \"We are checking your issue\",\n        \"message_type\": \"text\",\n        \"created_at\": \"2026-12-17T08:00:00.000Z\"\n      },\n      \"last_message_at\": \"2026-12-17T08:00:00.000Z\",\n      \"created_at\": \"2026-12-16T08:00:00.000Z\"\n    }\n  ],\n  \"pagination\": {\n    \"page\": 1,\n    \"limit\": 30,\n    \"total\": 2,\n    \"total_pages\": 1\n  }\n}"
+                },
+                {
+                  "name": "Unauthorized",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{base_url}}/chat/conversations?page=1&limit=30",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "chat",
+                        "conversations"
+                      ],
+                      "query": [
+                        {
+                          "key": "page",
+                          "value": "1",
+                          "description": "1-based page number."
+                        },
+                        {
+                          "key": "limit",
+                          "value": "30",
+                          "description": "Rows per page (max 100)."
+                        }
+                      ]
+                    },
+                    "description": "**Chat list page (drivers + passengers).** Every conversation the user can open, ordered by newest activity first:\n\n- **Booking chats** — bookings where the user is the passenger or the trip driver. `conversation_type: \"booking\"`, `is_support: false`.\n- **Support chats** — support tickets owned by the user (or assigned to them for staff roles). `conversation_type: \"support\"`, `is_support: true`.\n\n**Row fields**\n- `chat_id` — the id to open (`booking_id` or `support_ticket_id`).\n- `other_participant` — who: `{ id, full_name, avatar_url, role }` (support chats show the ticket owner for staff; null for the ticket owner).\n- `trip` — what trip: `{ trip_id, origin_city, destination_city, departure_time, trip_status }`.\n- `chat_open` — false once the trip completed/cancelled (booking chats) or the ticket resolved/closed (read-only history).\n- `unread_count` — messages from the other party not yet read.\n- `last_message` — `{ id, sender_id, sender_name, is_mine, message, message_type, created_at }`; `last_message_at` is the sort key.\n\n**Realtime updates for this list** (Socket.IO, personal `user:{id}` room):\n- `chat:new_message` — a message was sent in any conversation (either party); move it to the top and badge it.\n- `chat:read_ack` — mirrored to the reader's own room with `conversation_type`; zero the unread badge."
+                  },
+                  "status": "Unauthorized",
+                  "code": 401,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json",
+                      "type": "text"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"status\": \"error\",\n  \"message\": \"Unauthorized\",\n  \"code\": \"UNAUTHORIZED\"\n}"
+                }
+              ]
+            },
             {
               "name": "Get Booking Chat History",
               "event": [

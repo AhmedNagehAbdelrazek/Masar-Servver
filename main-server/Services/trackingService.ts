@@ -106,7 +106,10 @@ async function ingestPoint(user, payload) {
   // Next pickup: first confirmed booking still awaiting boarding, in route order.
   const upcoming = await Booking.findAll({
     where: { tripId, status: BOOKING_STATUS.CONFIRMED },
-    include: [{ model: User, as: 'passenger', attributes: ['id', 'fullName'] }],
+    // fcmToken/locale are required by notificationService.sendToUser so the
+    // proximity prompts (driver near pickup / near drop-off) actually push
+    // in the passenger's language.
+    include: [{ model: User, as: 'passenger', attributes: ['id', 'fullName', 'phone', 'fcmToken', 'locale'] }],
     order: [['pickupOrder', 'ASC']],
   });
   const pending = upcoming.filter((b) => ![PICKUP_STATUS.PICKED_UP, PICKUP_STATUS.DROPPED_OFF, PICKUP_STATUS.MISSED].includes(b.pickupStatus));
@@ -136,7 +139,7 @@ async function ingestPoint(user, payload) {
 
   // Driver guidance + per-passenger filtered ETA + once-per-booking proximity.
   try {
-    await fanOut(user, trip, { lat: Number(lat), lng: Number(lng), speed: speedNum }, pending, next);
+    await fanOut(user, trip, { lat: Number(lat), lng: Number(lng), speed: speedNum }, upcoming, next);
   } catch (err) {
     console.warn('[trackingService] fan-out failed:', err.message);
   }
@@ -146,7 +149,13 @@ async function ingestPoint(user, payload) {
 
 // : N small passenger rooms, not one payload per socket — the room
 // fan-out stays O(passengers), and each passenger only ever sees their own ETA.
-async function fanOut(driver, trip, pos, pending, next) {
+async function fanOut(driver, trip, pos, bookings, next) {
+  const pending = (bookings || []).filter(
+    (b) => ![PICKUP_STATUS.PICKED_UP, PICKUP_STATUS.DROPPED_OFF, PICKUP_STATUS.MISSED].includes(b.pickupStatus)
+  );
+  const onboard = (bookings || []).filter(
+    (b) => b.pickupStatus === PICKUP_STATUS.PICKED_UP && !b.passengerEndedAt
+  );
   const remaining = pending.length;
   if (next && next.passenger) {
     realtimeService.emitToUser(driver.id, 'tracking:next_pickup', {
@@ -171,35 +180,164 @@ async function fanOut(driver, trip, pos, pending, next) {
       status: 'en_route',
       timestamp: new Date().toISOString(),
     });
-    await proximityOnce(trip, b, distM);
+    await proximityOnce(trip, b, { distM, etaMinutes: eta });
+  }
+  // Onboard passengers: watch their drop point (booking drop-off when set,
+  // otherwise the trip destination) for the near-dropoff prompt.
+  for (const b of onboard) {
+    if (!b.passenger) continue;
+    const dropLat = b.dropoffLat != null ? Number(b.dropoffLat) : (trip.destinationLat != null ? Number(trip.destinationLat) : null);
+    const dropLng = b.dropoffLng != null ? Number(b.dropoffLng) : (trip.destinationLng != null ? Number(trip.destinationLng) : null);
+    if (dropLat == null || dropLng == null) continue;
+    const dropDistM = haversineM(pos.lat, pos.lng, dropLat, dropLng);
+    let dropEta = null;
+    if (pos.speed > 0) dropEta = Math.max(0, Math.round(((dropDistM / 1000) / pos.speed) * 60));
+    await dropoffProximityOnce(trip, b, { distM: dropDistM, etaMinutes: dropEta });
   }
 }
 
-async function proximityOnce(trip, booking, distM) {
-  const fire = async (kind, threshold, template, vars) => {
-    if (distM > threshold) return;
-    const key = REDIS_KEYS.PROXIMITY(booking.id, kind);
-    let seen = null;
+/** Fire at most once per booking per proximity kind, inside the threshold. */
+async function fireOncePerBooking(booking, kind, threshold, distM, emit) {
+  if (distM > threshold) return false;
+  const key = REDIS_KEYS.PROXIMITY(booking.id, kind);
+  let seen = null;
+  try {
+    seen = await getKey(key);
+  } catch {
+    // redis offline — still notify, just possibly twice
+  }
+  if (seen) return false;
+  try {
+    await setKey(key, '1');
+  } catch {
+    // ignore
+  }
+  emit();
+  return true;
+}
+
+function tripRouteLabel(trip) {
+  return `${trip.originCity} → ${trip.destinationCity}`;
+}
+
+/**
+ * Pickup-side proximity for a pending passenger:
+ * - existing one-time `tracking:proximity` states (`near` at 1km, `arrived`);
+ * - new one-time `tracking:driver_near_pickup` at ~1km telling the passenger
+ *   the driver is close and they can confirm that the ride started
+ *   (skipped once the passenger already confirmed boarding).
+ */
+async function proximityOnce(trip, booking, { distM, etaMinutes = null } = {}) {
+  const distance = Math.round(distM);
+
+  const nearFired = await fireOncePerBooking(booking, 'near', mapsConfig.proximityNearMeters, distM, () => {
+    realtimeService.emitToUser(booking.passenger.id, 'tracking:proximity', {
+      trip_id: trip.id,
+      booking_id: booking.id,
+      state: 'near',
+      distance_m: distance,
+      eta_minutes: etaMinutes,
+    });
+  });
+  if (nearFired) {
     try {
-      seen = await getKey(key);
-    } catch {
-      // redis offline — still notify, just possibly twice
-    }
-    if (seen) return;
-    try {
-      await setKey(key, '1');
-    } catch {
-      // ignore
-    }
-    realtimeService.emitToUser(booking.passenger.id, 'tracking:proximity', { trip_id: trip.id, booking_id: booking.id, state: kind });
-    try {
-      await notificationService.sendToUser(booking.passenger, template, { channels: ['in_app', 'push'], vars, data: { trip_id: trip.id, booking_id: booking.id } });
+      await notificationService.sendToUser(booking.passenger, 'DRIVER_NEARBY', {
+        channels: ['in_app', 'push'],
+        vars: { distance_m: distance },
+        data: { trip_id: trip.id, booking_id: booking.id },
+      });
     } catch (err) {
       console.warn('[trackingService] proximity notification failed:', err.message);
     }
-  };
-  await fire('near', mapsConfig.proximityNearMeters, 'DRIVER_NEARBY', { distance_m: Math.round(distM) });
-  await fire('arrived', mapsConfig.proximityArrivedMeters, 'DRIVER_ARRIVED', {});
+  }
+
+  const arrivedFired = await fireOncePerBooking(booking, 'arrived', mapsConfig.proximityArrivedMeters, distM, () => {
+    realtimeService.emitToUser(booking.passenger.id, 'tracking:proximity', {
+      trip_id: trip.id,
+      booking_id: booking.id,
+      state: 'arrived',
+      distance_m: distance,
+      eta_minutes: etaMinutes,
+    });
+  });
+  if (arrivedFired) {
+    try {
+      await notificationService.sendToUser(booking.passenger, 'DRIVER_ARRIVED', {
+        channels: ['in_app', 'push'],
+        vars: {},
+        data: { trip_id: trip.id, booking_id: booking.id },
+      });
+    } catch (err) {
+      console.warn('[trackingService] proximity notification failed:', err.message);
+    }
+  }
+
+  // Driver within ~1km and the passenger has not confirmed boarding yet:
+  // prompt them to confirm the ride start.
+  if (booking.passengerStartedAt) return;
+  const startFired = await fireOncePerBooking(booking, 'start_ready', mapsConfig.proximityNearMeters, distM, () => {
+    realtimeService.emitToUser(booking.passenger.id, 'tracking:driver_near_pickup', {
+      trip_id: trip.id,
+      booking_id: booking.id,
+      distance_m: distance,
+      eta_minutes: etaMinutes,
+      action: 'confirm_ride_start',
+      screen: 'booking_details',
+      timestamp: Date.now(),
+    });
+  });
+  if (startFired) {
+    try {
+      await notificationService.sendToUser(booking.passenger, 'DRIVER_NEARBY_CONFIRM_START', {
+        channels: ['in_app', 'push'],
+        vars: { distance_m: distance, route: tripRouteLabel(trip) },
+        data: {
+          trip_id: trip.id,
+          booking_id: booking.id,
+          action: 'confirm_ride_start',
+          screen: 'booking_details',
+        },
+      });
+    } catch (err) {
+      console.warn('[trackingService] proximity notification failed:', err.message);
+    }
+  }
+}
+
+/**
+ * Drop-side proximity for an onboard passenger: one-time
+ * `tracking:near_dropoff` when the driver is close to the passenger's drop
+ * point, telling them they can confirm that the ride ended.
+ */
+async function dropoffProximityOnce(trip, booking, { distM, etaMinutes = null } = {}) {
+  const distance = Math.round(distM);
+  const fired = await fireOncePerBooking(booking, 'near_dropoff', mapsConfig.proximityDropoffMeters, distM, () => {
+    realtimeService.emitToUser(booking.passenger.id, 'tracking:near_dropoff', {
+      trip_id: trip.id,
+      booking_id: booking.id,
+      distance_m: distance,
+      eta_minutes: etaMinutes,
+      action: 'confirm_ride_end',
+      screen: 'booking_details',
+      timestamp: Date.now(),
+    });
+  });
+  if (fired) {
+    try {
+      await notificationService.sendToUser(booking.passenger, 'NEAR_DROPOFF', {
+        channels: ['in_app', 'push'],
+        vars: { distance_m: distance, route: tripRouteLabel(trip) },
+        data: {
+          trip_id: trip.id,
+          booking_id: booking.id,
+          action: 'confirm_ride_end',
+          screen: 'booking_details',
+        },
+      });
+    } catch (err) {
+      console.warn('[trackingService] proximity notification failed:', err.message);
+    }
+  }
 }
 
 async function startTracking(user, tripId) {

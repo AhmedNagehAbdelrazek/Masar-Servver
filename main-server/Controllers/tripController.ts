@@ -33,14 +33,14 @@ const getTripById = catchAsync(async (req: Request, res: Response): Promise<void
 
 const getDriverTrips = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const authReq = req as AuthRequest;
-  const { status } = req.query as { status?: string };
-  const trips = await tripService.getDriverTrips(String(authReq.user?.id), status ?? null);
+  const { status, today, requested } = req.query as { status?: string; today?: string; requested?: string };
+  const trips = await tripService.getDriverTrips(String(authReq.user?.id), status ?? null, { today, requested });
   successResponse(res, { trips });
 });
 
 const getAvailableTrips = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const authReq = req as AuthRequest;
-  const { origin_city, destination_city, origin_lat, origin_lng, destination_lat, destination_lng, origin_radius_m, destination_radius_m, include_enroute, sort, date, return_date, gender_preference, time_from, time_to, vehicle_type, seats } = req.query as {
+  const { origin_city, destination_city, origin_lat, origin_lng, destination_lat, destination_lng, origin_radius_m, destination_radius_m, include_enroute, sort, date, return_date, gender_preference, time_from, time_to, vehicle_type, seats, today } = req.query as {
     origin_city?: string;
     destination_city?: string;
     origin_lat?: string;
@@ -58,6 +58,7 @@ const getAvailableTrips = catchAsync(async (req: Request, res: Response): Promis
     time_to?: string;
     vehicle_type?: string;
     seats?: string;
+    today?: string;
   };
   const result: any = await (tripService as unknown as { getAvailableTrips: (opts: unknown) => Promise<any> }).getAvailableTrips({
     originCity: origin_city,
@@ -77,6 +78,7 @@ const getAvailableTrips = catchAsync(async (req: Request, res: Response): Promis
     timeTo: time_to,
     vehicleType: vehicle_type,
     seats,
+    today,
   });
 
   // Service now returns { trips, returningTrips } (round-trip). Keep backward compat if array was returned.

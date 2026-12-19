@@ -76,6 +76,17 @@ at connect. Live rooms are `trip:<id>` and open for `in_progress` trips only.
 // tracking:next_pickup (driver) { "booking_id": "...", "label": "...",
 //   "distance_m": 850, "remaining_count": 2 }
 // tracking:proximity (passenger, once each) { "state": "near" } // then "arrived"
+//   payload now also carries { "distance_m": 940, "eta_minutes": 2 }
+// tracking:driver_near_pickup (passenger, once, driver within 1km of their
+//   pickup and they have not confirmed boarding yet)
+//   { "booking_id": "...", "distance_m": 940, "eta_minutes": 2,
+//     "action": "confirm_ride_start", "screen": "booking_details" }
+//   -> also sends the driver_nearby_confirm_start notification
+// tracking:near_dropoff (passenger, once, onboard and driver within 1km of
+//   their drop point — booking drop-off or the trip destination)
+//   { "booking_id": "...", "distance_m": 720, "eta_minutes": 1,
+//     "action": "confirm_ride_end", "screen": "booking_details" }
+//   -> also sends the near_dropoff notification
 // tracking:pickup_status (room) { "booking_id": "...", "state": "picked_up" }
 // tracking:route_updated (room) { "route_version": 4 } // refetch REST
 // tracking:ended (room) { "trip_id": "...", "reason": "completed" }

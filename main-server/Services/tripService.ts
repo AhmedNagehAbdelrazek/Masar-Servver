@@ -2,7 +2,7 @@
 import { Op } from 'sequelize';
 import { ApiErrors } from '../utils/ApiError';
 import { ensureOperational, loadOperationalUser } from '../utils/userAccess';
-import { hasTripDeparted, canRateBooking } from '../utils/tripSchedule';
+import { hasTripDeparted, canRateBooking, buildTodayTripsWhere, parseQueryBoolean } from '../utils/tripSchedule';
 import { maskPhone } from '../utils/masking';
 import { TRIP_STATUS, GENDER_PREFERENCE, BOOKING_STATUS, FREE_OFFER_TYPE, PENALTY_TYPES, PENALTY_CATEGORY, PENALTY_SEVERITY, CANCELLATION_ESCALATION, TRIP_DURATION_HOURS, SEAT_TYPE, REQUEST_OFFER_STATUS, PICKUP_STATUS } from '../config/constants';
 import commissionService from './commissionService';
@@ -24,6 +24,7 @@ import {
   jordanMinutesOfDay,
   jordanWeekday,
   jordanStartOfToday,
+  jordanDateString,
 } from '../utils/time';
 import { hasFreeTripsOffer, freeTripsLimit } from '../utils/freeTrips';
 import searchConfig from '../config/search';
@@ -1100,10 +1101,20 @@ const getTripSeats = async (tripId) => {
 /**
  * Get trips for a driver (contract D-list). Each trip is serialized with its
  * current lifecycle `status` included.
+ *
+ * Filters (spec 013 fixes):
+ * - `today=true` — only trips running on the Jordan calendar day (one-off
+ *   departures inside today's window, or a recurring series active today).
+ * - `requested=true` — only trips that materialized from accepted ride
+ *   requests (at least one accepted offer with a booking on the trip).
  */
-const getDriverTrips = async (driverId : string, status : string | null ) => {
-  const where = { driverId };
+const getDriverTrips = async (driverId : string, status : string | null, filters : Record<string, unknown> = {} ) => {
+  const today = parseQueryBoolean(filters.today) === true;
+  const requested = parseQueryBoolean(filters.requested) === true;
+
+  const where : Record<string, unknown> = { driverId };
   if (status) where.status = status;
+  if (today) where[Op.and] = [buildTodayTripsWhere()];
 
   // Reads return the current state: close out anything already expired first.
   try {
@@ -1134,7 +1145,13 @@ const getDriverTrips = async (driverId : string, status : string | null ) => {
 
   const requestIdsByTrip = await rideRequestIdsByTrip(trips.map((trip) => trip.id));
 
-  return trips.map((trip) => ({
+  // Requested-trips filter keeps the is_requested_trip flag consistent with
+  // what is actually returned (the flag is computed from the same offers).
+  const visibleTrips = requested
+    ? trips.filter((trip) => (requestIdsByTrip.get(trip.id) || []).length > 0)
+    : trips;
+
+  return visibleTrips.map((trip) => ({
     trip_id: trip.id,
     origin_city: trip.originCity,
     origin_area: trip.originArea,
@@ -1182,18 +1199,24 @@ const getDriverTrips = async (driverId : string, status : string | null ) => {
  * Includes driver details (name, rating, avatar) + vehicle.
  * NOTE: `targetDate` is the START of the range (inclusive) — the search
  * returns trips on that date AND all future ones, not just that single day.
+ * Pass `dayOnly: true` to restrict results to that single Jordan day
+ * (used by the "today trips" filter).
  */
-async function fetchTripsForDate({ targetDate, originCity, destinationCity, originPoint, destinationPoint, originRadiusM, destinationRadiusM, includeEnroute, sort, genderPreference, timeFrom, timeTo, vehicleType, seats }) {
+async function fetchTripsForDate({ targetDate, dayOnly, originCity, destinationCity, originPoint, destinationPoint, originRadiusM, destinationRadiusM, includeEnroute, sort, genderPreference, timeFrom, timeTo, vehicleType, seats }) {
   const hasDate = !!targetDate;
   const now = new Date();
 
   let qd = null;
   let dayStart = null;
+  let dayEnd = null;
   if (hasDate) {
     // Jordan calendar day: date-only input means Jordan midnight; a full
     // timezone-aware datetime is floored to its Jordan day.
     qd = parseJordanDayStart(targetDate);
     dayStart = jordanDateOnly(qd);
+    // `dayOnly` ("today" filter) restricts the search to that single Jordan
+    // day instead of the open-ended "this day and everything after" range.
+    dayEnd = dayOnly ? new Date(dayStart.getTime() + 24 * 60 * 60 * 1000) : null;
   }
 
   const where = {
@@ -1245,11 +1268,16 @@ async function fetchTripsForDate({ targetDate, originCity, destinationCity, orig
     // AND either start on/after the date or actually run on the searched
     // weekday. The weekday check keeps stale series (first departure long
     // past, not running on the searched day) out of the results.
+    // `dayOnly` ("today" filter) narrows the same branch to that one day:
+    // one-off trips must depart inside the day; a recurring series must have
+    // started by the end of the day and run on the day's weekday.
     const dateBranch = {
       [Op.or]: [
         {
           isRecurring: false,
-          departureTime: { [Op.gte]: dayStart },
+          departureTime: dayEnd
+            ? { [Op.gte]: dayStart, [Op.lt]: dayEnd }
+            : { [Op.gte]: dayStart },
         },
         {
           isRecurring: true,
@@ -1266,6 +1294,12 @@ async function fetchTripsForDate({ targetDate, originCity, destinationCity, orig
                 { recurrenceDays: { [Op.contains]: [jordanWeekday(dayStart)] } },
               ],
             },
+            ...(dayEnd
+              ? [
+                  { departureTime: { [Op.lt]: dayEnd } },
+                  { recurrenceDays: { [Op.contains]: [jordanWeekday(dayStart)] } },
+                ]
+              : []),
           ],
         },
       ],
@@ -1386,11 +1420,14 @@ async function fetchTripsForDate({ targetDate, originCity, destinationCity, orig
   // Defensive: also filter out any trips that are effectively in the past
   // (in case of DB clock drift). Recurring trips are kept only if they start
   // on/after the searched date or run on its weekday — same rule as the query.
+  // `dayOnly` ("today" filter) additionally caps recurring series at the end
+  // of the searched day (a series starting tomorrow is not a today trip).
   matched = matched.filter(({ trip }) => {
     if (!trip.isRecurring) {
       return new Date(trip.departureTime).getTime() > now.getTime();
     }
     if (!hasDate) return true;
+    if (dayEnd && new Date(trip.departureTime).getTime() >= dayEnd.getTime()) return false;
     if (new Date(trip.departureTime).getTime() >= dayStart.getTime()) return true;
     const days = trip.recurrenceDays || [];
     return days.includes(jordanWeekday(dayStart));
@@ -1446,13 +1483,23 @@ const getAvailableTrips = async (filters = {}) => {
     timeTo,
     vehicleType,
     seats,
+    today: todayInput,
   } = filters;
+
+  // "Today trips" filter: restrict the whole search to the current Jordan
+  // calendar day. Cannot be combined with an explicit `date`.
+  const todayOnly = parseQueryBoolean(todayInput) === true;
+  let searchDate = date || null;
+  if (todayOnly) {
+    if (date) throw ApiErrors.validation('TODAY_FILTER_CANNOT_BE_COMBINED_WITH_DATE');
+    searchDate = jordanDateString(jordanStartOfToday());
+  }
 
   // Validate dates when provided; allow omitting date to return all trips.
   // Calendar days are Jordan days (Asia/Amman), never server-local.
   let queryDate = null;
-  if (date) {
-    queryDate = parseJordanDayStart(date);
+  if (searchDate) {
+    queryDate = parseJordanDayStart(searchDate);
     if (jordanDateOnly(queryDate) < jordanStartOfToday()) {
       throw ApiErrors.validation('DATE_CANNOT_BE_IN_THE_PAST');
     }
@@ -1491,6 +1538,7 @@ const getAvailableTrips = async (filters = {}) => {
   const run = (params) =>
     fetchTripsForDate({
       ...params,
+      dayOnly: todayOnly,
       includeEnroute,
       sort,
       genderPreference,
@@ -1501,7 +1549,7 @@ const getAvailableTrips = async (filters = {}) => {
     });
 
   let outbound = await run({
-    targetDate: date || null,
+    targetDate: searchDate,
     originCity,
     destinationCity,
     originPoint,
@@ -1546,7 +1594,7 @@ const getAvailableTrips = async (filters = {}) => {
       usedOriginRadius = widerOrigin;
       usedDestinationRadius = widerDestination;
       outbound = await run({
-        targetDate: date || null,
+        targetDate: searchDate,
         originCity,
         destinationCity,
         originPoint,

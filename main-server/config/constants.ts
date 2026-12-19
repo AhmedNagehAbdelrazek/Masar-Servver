@@ -284,6 +284,8 @@ export const NOTIFICATION_TYPE = {
   PASSENGER_RIDE_START_PROMPT: 'passenger_ride_start_prompt',
   PASSENGER_RIDE_END_PROMPT: 'passenger_ride_end_prompt',
   DRIVER_CONFIRM_PASSENGERS: 'driver_confirm_passengers',
+  DRIVER_NEARBY_CONFIRM_START: 'driver_nearby_confirm_start',
+  NEAR_DROPOFF: 'near_dropoff',
 } as const;
 export type NotificationType = (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
 
@@ -316,6 +318,8 @@ export const NOTIFICATION_CATEGORIES = {
       NOTIFICATION_TYPE.PASSENGER_RIDE_START_PROMPT,
       NOTIFICATION_TYPE.PASSENGER_RIDE_END_PROMPT,
       NOTIFICATION_TYPE.DRIVER_CONFIRM_PASSENGERS,
+      NOTIFICATION_TYPE.DRIVER_NEARBY_CONFIRM_START,
+      NOTIFICATION_TYPE.NEAR_DROPOFF,
     ],
   },
   subscriptions: {
@@ -352,6 +356,8 @@ export const NOTIFICATION_GROUP_LABELS = {
     passenger_ride_start_prompt: 'تأكيد بدء الرحلة',
     passenger_ride_end_prompt: 'تأكيد نهاية الرحلة',
     driver_confirm_passengers: 'تأكيد الركاب',
+    driver_nearby_confirm_start: 'السائق قريب لتأكيد البدء',
+    near_dropoff: 'قرب نقطة النزول',
   },
   en: {
     booking_confirmed: 'New bookings',
@@ -375,6 +381,8 @@ export const NOTIFICATION_GROUP_LABELS = {
     passenger_ride_start_prompt: 'Confirm ride start',
     passenger_ride_end_prompt: 'Confirm ride end',
     driver_confirm_passengers: 'Confirm passengers',
+    driver_nearby_confirm_start: 'Driver close to confirm start',
+    near_dropoff: 'Near drop-off',
   },
 } as const;
 
@@ -405,6 +413,8 @@ export const NOTIFICATION_TYPE_LABELS = {
     driver_arrived: 'وصل السائق',
     pickup_missed: 'تفويت الصعود',
     next_pickup: 'الصعود التالي',
+    driver_nearby_confirm_start: 'السائق قريب لتأكيد البدء',
+    near_dropoff: 'قرب نقطة النزول',
   },
   en: {
     booking_confirmed: 'Booking confirmed',
@@ -435,6 +445,8 @@ export const NOTIFICATION_TYPE_LABELS = {
     passenger_ride_start_prompt: 'Confirm ride start',
     passenger_ride_end_prompt: 'Confirm ride end',
     driver_confirm_passengers: 'Confirm passengers',
+    driver_nearby_confirm_start: 'Driver close to confirm start',
+    near_dropoff: 'Near drop-off',
   },
 } as const;
 

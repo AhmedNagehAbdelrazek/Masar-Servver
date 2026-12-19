@@ -5,6 +5,17 @@ import * as messageService from '../Services/messageService';
 
 type AuthRequest = Request & { user?: { id: string; role: string } };
 
+const listConversations = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const { page, limit, type } = req.query as { page?: string; limit?: string; type?: string };
+  const result = await (messageService as unknown as { listConversations: (user: { id: string; role: string } | undefined, opts: unknown) => Promise<unknown> }).listConversations(authReq.user as { id: string; role: string }, {
+    page,
+    limit,
+    type,
+  });
+  successResponse(res, result);
+});
+
 const getBookingMessages = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const authReq = req as AuthRequest;
   const { bookingId } = req.params as { bookingId: string };
@@ -31,5 +42,5 @@ const getTicketMessages = catchAsync(async (req: Request, res: Response): Promis
   successResponse(res, result);
 });
 
-export { getBookingMessages, getTicketMessages };
-export default { getBookingMessages, getTicketMessages };
+export { listConversations, getBookingMessages, getTicketMessages };
+export default { listConversations, getBookingMessages, getTicketMessages };

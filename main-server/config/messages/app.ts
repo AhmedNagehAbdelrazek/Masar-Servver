@@ -307,6 +307,7 @@ export const APP_MESSAGES = {
 
   // ===== Date / search =====
   DATE_CANNOT_BE_IN_THE_PAST: { en: 'Date cannot be in the past', ar: 'لا يمكن أن يكون التاريخ في الماضي' },
+  TODAY_FILTER_CANNOT_BE_COMBINED_WITH_DATE: { en: 'today filter cannot be combined with date', ar: 'لا يمكن الجمع بين مرشح اليوم ومرشح التاريخ' },
 
   // ===== Maps, tracking & journey (spec 013) =====
   MAPS_UNAVAILABLE: { en: 'Map service is temporarily unavailable. Your trip was saved and the route will refresh automatically.', ar: 'خدمة الخرائط غير متاحة مؤقتاً. تم حفظ رحلتك وسيتم تحديث المسار تلقائياً.' },

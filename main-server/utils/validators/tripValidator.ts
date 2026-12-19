@@ -1,7 +1,21 @@
 import { body, param, query, ValidationChain, Meta } from 'express-validator';
-import { GENDER_PREFERENCE, BOOKING_STATUS, VEHICLE_TYPES } from '../../config/constants';
+import { GENDER_PREFERENCE, BOOKING_STATUS, VEHICLE_TYPES, TRIP_STATUS } from '../../config/constants';
 import V from '../../config/messages/validation-keys';
 import { hasTimezoneOffset } from '../time';
+
+// GET /trips/driver/my-trips filters: lifecycle status, "today trips" and
+// "requested trips" (trips materialized from accepted ride requests).
+export const driverTripsValidation: ValidationChain[] = [
+  query('status')
+    .optional()
+    .isIn(Object.values(TRIP_STATUS)).withMessage(V.STATUS_MUST_BE_ONE_OF_PUBLISHED_FULL_IN_PROGRESS_ONGOING_COMPLETED_ABANDONED_CANCELLED),
+  query('today')
+    .optional()
+    .isIn(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).withMessage(V.TODAY_MUST_BE_A_BOOLEAN),
+  query('requested')
+    .optional()
+    .isIn(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).withMessage(V.REQUESTED_MUST_BE_A_BOOLEAN),
+];
 
 export const createTripValidation: ValidationChain[] = [
   body('origin_city')
@@ -319,6 +333,11 @@ export const searchAvailableTripsValidation: ValidationChain[] = [
     .optional()
     .isIn(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).withMessage(V.SEARCH_INCLUDE_ENROUTE_MUST_BE_A_BOOLEAN),
 
+  // "Today trips" filter: restrict the search to the current Jordan day.
+  query('today')
+    .optional()
+    .isIn(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).withMessage(V.TODAY_MUST_BE_A_BOOLEAN),
+
   query('sort')
     .optional()
     .isIn(['best_match', 'departure_time', 'distance']).withMessage(V.SEARCH_SORT_MUST_BE_ONE_OF_BEST_MATCH_DEPARTURE_TIME_DISTANCE),
@@ -550,14 +569,14 @@ export const confirmPassengersValidation: ValidationChain[] = [
 ];
 
 
-const _exported = { createTripValidation, searchAvailableTripsValidation, lockSeatValidation, releaseSeatLockValidation, updateTripValidation, tripParamValidation, tripPassengersValidation, cancelTripValidation, abandonTripValidation, confirmPassengersValidation };
+const _exported = { createTripValidation, searchAvailableTripsValidation, lockSeatValidation, releaseSeatLockValidation, updateTripValidation, tripParamValidation, tripPassengersValidation, cancelTripValidation, abandonTripValidation, confirmPassengersValidation, driverTripsValidation };
 export default _exported;
 
 // CommonJS interop
 // @ts-ignore
 if (typeof module !== 'undefined' && module.exports) {
   // @ts-ignore
-  module.exports = { createTripValidation, searchAvailableTripsValidation, lockSeatValidation, releaseSeatLockValidation, updateTripValidation, tripParamValidation, tripPassengersValidation, cancelTripValidation, abandonTripValidation, confirmPassengersValidation };
+  module.exports = { createTripValidation, searchAvailableTripsValidation, lockSeatValidation, releaseSeatLockValidation, updateTripValidation, tripParamValidation, tripPassengersValidation, cancelTripValidation, abandonTripValidation, confirmPassengersValidation, driverTripsValidation };
   // @ts-ignore
   module.exports.createTripValidation = createTripValidation;
   // @ts-ignore

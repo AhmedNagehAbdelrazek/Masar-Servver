@@ -25,21 +25,35 @@ export const ticketMessagesValidation: ValidationChain[] = [
   ...paginationQuery,
 ];
 
+// GET /chat/conversations — chat list page (booking chats + support chats).
+export const conversationsListValidation: ValidationChain[] = [
+  query('type')
+    .optional()
+    .isIn(['booking', 'support']).withMessage(V.CONVERSATION_TYPE_MUST_BE_BOOKING_OR_SUPPORT),
+  query('page')
+    .optional()
+    .isInt({ min: 1 }).withMessage(V.PAGE_MUST_BE_A_POSITIVE_INTEGER),
+  query('limit')
+    .optional()
+    .isInt({ min: 1, max: 100 }).withMessage(V.LIMIT_MUST_BE_AN_INTEGER_BETWEEN_1_AND_100),
+];
 
 
 
-const _exported = { bookingMessagesValidation, ticketMessagesValidation };
+const _exported = { bookingMessagesValidation, ticketMessagesValidation, conversationsListValidation };
 export default _exported;
 
 // CommonJS interop
 // @ts-ignore
 if (typeof module !== 'undefined' && module.exports) {
   // @ts-ignore
-  module.exports = { bookingMessagesValidation, ticketMessagesValidation };
+  module.exports = { bookingMessagesValidation, ticketMessagesValidation, conversationsListValidation };
   // @ts-ignore
   module.exports.bookingMessagesValidation = bookingMessagesValidation;
   // @ts-ignore
   module.exports.ticketMessagesValidation = ticketMessagesValidation;
+  // @ts-ignore
+  module.exports.conversationsListValidation = conversationsListValidation;
   // @ts-ignore
   module.exports.default = _exported;
 }

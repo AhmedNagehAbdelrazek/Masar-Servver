@@ -23,6 +23,9 @@ export const mapsConfig = {
   trackingMaxPointAgeSeconds: num(process.env.TRACKING_MAX_POINT_AGE_SECONDS, 300),
   proximityNearMeters: num(process.env.PROXIMITY_NEAR_METERS, 1000),
   proximityArrivedMeters: num(process.env.PROXIMITY_ARRIVED_METERS, 150),
+  // Distance from the passenger's drop point that fires the one-time
+  // "tracking:near_dropoff" event (passenger can confirm the ride end).
+  proximityDropoffMeters: num(process.env.PROXIMITY_DROPOFF_METERS, 1000),
   actualPathSimplifyToleranceM: num(process.env.ACTUAL_PATH_SIMPLIFY_TOLERANCE_M, 10),
 } as const;
 

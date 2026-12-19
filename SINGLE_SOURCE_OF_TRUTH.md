@@ -245,7 +245,7 @@ Source: `main-server/config/constants.ts` (368 lines). This is the **options reg
 | `FREE_OFFER_TYPE` | `trips, credit` |
 | `SOS_STATUS/URGENCY` | `pending|acknowledged|resolved|cancelled` |
 | `MESSAGE_TYPE` | `text, image, system` |
-| `NOTIFICATION_TYPE (23)` | includes `subscription_payment, payment_confirmed, TRIP_STARTED, sos_alert (admin-only)`, + spec-013 `pickup_added|pickup_changed|pickup_cancelled|route_updated|driver_nearby|driver_arrived|pickup_missed|next_pickup`, + `NOTIFICATION_CATEGORIES bookings|trips|subscriptions`, group + type labels ar/en |
+| `NOTIFICATION_TYPE (25)` | includes `subscription_payment, payment_confirmed, TRIP_STARTED, sos_alert (admin-only)`, + spec-013 `pickup_added|pickup_changed|pickup_cancelled|route_updated|driver_nearby|driver_arrived|pickup_missed|next_pickup`, + `driver_nearby_confirm_start|near_dropoff` (proximity prompts), + `NOTIFICATION_CATEGORIES bookings|trips|subscriptions`, group + type labels ar/en |
 | `ROUTE_STATUS` | `pending, ready, failed` (spec 013; failure never blocks publish/booking) |
 | `PICKUP_TYPE` | `stop, custom` (spec 013; drop-offs stay stop-only) |
 | `PICKUP_STATUS` | `pending, arrived, picked_up, missed` (spec 013; driver-driven) |
@@ -313,15 +313,15 @@ Reference codes: Booking `MSR-XXXXXX`, Ticket `TKT-XXXXXX` (via `utils/reference
 - Setup: `socketServer.ts` + `middlewares/socketAuth.ts` (hardened in 005 — was trusting client `userId`).
 - Rooms: `user:<id>` + `role:<role>`; Redis adapter; 2-min recovery; 10k conn target.
 - Modules per connection: `chatSocket, notificationSocket, sosSocket, trackingSocket, presenceSocket, enforcementSocket, adminSocket`.
-- **Chat:** trip P2P only `confirmed→completed`, plus support-ticket chat; typing 4s idle; read receipts; 10 msgs/10s rate limit; history via REST.
-- **Tracking:** live 3–5s + ETA; 1 loc/2s rate limit; persist-before-broadcast; `trip:<id>` rooms for `in_progress` trips only (013 — `ongoing` no longer opens rooms); single + batch (≤60, 5-min age window) ingest; per-passenger filtered ETA + next-pickup guidance; near/arrived proximity once per booking; `route_updated|pickup_status|ride_status|ended` room events; `tracking:ride_status` carries `state` (`started|ended|driver_confirmed`) + `confirmed_by` (`passenger|driver`) + ride fields (`passenger_started_at|passenger_ended_at|driver_confirmed_*`).
+- **Chat:** trip P2P only `confirmed→completed`, plus support-ticket chat; typing 4s idle; read receipts; 10 msgs/10s rate limit; history via REST. Conversation list for the chat pages: `GET /api/chat/conversations` (booking chats where the user is passenger or trip driver + support tickets they own / are assigned to, each with who, trip, `is_support`, `chat_open`, unread count, last message; newest activity first). `chat:new_message` is emitted to both parties' `user:<id>` rooms on every send (socket + REST) so the list re-orders/re-badges without joining the room; `chat:read_ack` is mirrored to the reader's user room with `conversation_type`.
+- **Tracking:** live 3–5s + ETA; 1 loc/2s rate limit; persist-before-broadcast; `trip:<id>` rooms for `in_progress` trips only (013 — `ongoing` no longer opens rooms); single + batch (≤60, 5-min age window) ingest; per-passenger filtered ETA + next-pickup guidance; near/arrived proximity once per booking; `route_updated|pickup_status|ride_status|ended` room events; `tracking:ride_status` carries `state` (`started|ended|driver_confirmed`) + `confirmed_by` (`passenger|driver`) + ride fields (`passenger_started_at|passenger_ended_at|driver_confirmed_*`). One-time prompts per booking (Redis-deduped `proximity:{booking}:{kind}`): `tracking:driver_near_pickup` (+ `driver_nearby_confirm_start` notification) when the driver is within `PROXIMITY_NEAR_METERS` (1km) and the passenger has not confirmed boarding; `tracking:near_dropoff` (+ `near_dropoff` notification, `PROXIMITY_DROPOFF_METERS`, default 1km) for onboard passengers approaching their drop point (booking drop-off, else trip destination).
 - **SOS:** trip-only; ack/resolve; 60s re-alert; escalate L1 after 5min (`sosEscalationJob`).
 - **Presence:** 60s grace; `presence:{user}` in Redis.
 - **Enforcement:** revoke on suspend/ban; `disconnectUserSockets()` emits `force_disconnect`.
 - **Admin live dashboard** + metrics/alerts (>5% >1s latency or >5% conn fail /1min).
 - **Retention:** chat 1yr, location 30d (1yr on SOS-linked trips, 013), SOS long-term (`dataRetentionJob`).
 - REST complements: chat history, `/admin/sos` list/ack/resolve, `/health/realtime` metrics.
-- Client guides: `docs/Flutter_Socket_IO_Integration_Guide.md`, `docs/Flutter_Socket_Simple_Guide.md`.
+- Client guides: `docs/Flutter_Socket_IO_Integration_Guide.md`, `docs/Flutter_Socket_Simple_Guide.md`, `docs/Flutter_Update_Guide_2026-12-19.md` (delta guide for the today/requested filters, subscription remaining amounts, proximity prompts and the chat list page).
 
 ---
 
@@ -355,7 +355,7 @@ Started by `startJobs()` after boot (`jobs/index.js`). Worker thread (`worker.js
 ## 14. Notifications
 
 - `Services/notificationService/` with `sms/push/inApp` channels; FCM + Twilio/log SMS; locale templates `ar` default.
-- 23 `NOTIFICATION_TYPE`s grouped `bookings|trips|subscriptions` with ar/en labels (`GROUP_LABELS`, `TYPE_LABELS`), including spec-013 `pickup_added|pickup_changed|pickup_cancelled|route_updated|driver_nearby|driver_arrived|pickup_missed|next_pickup`.
+- 25 `NOTIFICATION_TYPE`s grouped `bookings|trips|subscriptions` with ar/en labels (`GROUP_LABELS`, `TYPE_LABELS`), including spec-013 `pickup_added|pickup_changed|pickup_cancelled|route_updated|driver_nearby|driver_arrived|pickup_missed|next_pickup` plus the proximity prompts `driver_nearby_confirm_start|near_dropoff`.
 - `NotificationSetting` per user+type (`enabledInApp|enabledPush`), defaults all-on, auto-init for new users, partial update, master switch hard-overwrite (010).
 - Delivery respects flags; `sos_alert` admin-only. Best-effort async with retry+audit — mutation always wins.
 
@@ -416,7 +416,7 @@ Started by `startJobs()` after boot (`jobs/index.js`). Worker thread (`worker.js
 
 ### 007 — Driver Home API
 
-**What it does:** `GET /api/driver/home` single payload (profile incl. `gender` + `vehicle_seats_number`, subscription tier/price/currency/expiry/days_remaining + `free_trips{max,used,remaining}`, next trip earliest `published|full` incl. overdue + full trip details (origin/destination address+lat/lng, arrival, recurrence/gender settings, attributes, stops/waypoints, instructions, route, vehicle, confirmed passengers with seat numbers and pickup details) + `can_start`, summary `completed_today|reserved_next|trips_today`, recent 5 bookings); `POST /trips/:id/start` (±1h incl. overdue, `published/full→in_progress`, balance gate, `TRIP_STARTED` notify + `tracking_link`); `GET /trips/:id` + passengers/seat_numbers (PII gated); `GET /driver/subscription` (current+history).
+**What it does:** `GET /api/driver/home` single payload (profile incl. `gender` + `vehicle_seats_number`, subscription tier/price/currency/expiry/days_remaining + `free_trips{max,used,remaining}` + `balance`/`plan_name` of the current plan + `active_plans[]` (every active subscription in queue order with its remaining `balance`, `days_remaining`, `is_current`) , next trip earliest `published|full` incl. overdue + full trip details (origin/destination address+lat/lng, arrival, recurrence/gender settings, attributes, stops/waypoints, instructions, route, vehicle, confirmed passengers with seat numbers and pickup details) + `can_start`, summary `completed_today|reserved_next|trips_today`, recent 5 bookings); `POST /trips/:id/start` (±1h incl. overdue, `published/full→in_progress`, balance gate, `TRIP_STARTED` notify + `tracking_link`); `GET /trips/:id` + passengers/seat_numbers (PII gated); `GET /driver/subscription` (current incl. `balance` + `active_plans[]` + history).
 **Decisions:** new `homeService` (not `dashboardService` reuse); `seat_numbers=[seatNumber]` derived; `next_trip ORDER departure ASC LIMIT 1`; `can_start = status∈{published,full} AND departure-now<=1h`; Redis `driver_home:{id}` 30s, invalidate on start; verified + `status∈{active,warned}` else 403; 290ms uncached / 108ms cached.
 
 ### 008 — Trip Details / Cancel / Notification Settings
@@ -473,7 +473,7 @@ All under `/api` (`main-server/Routes/index.ts`):
 | `/api/healthz`, `/api/health` | health / realtimeHealth | Liveness & realtime metrics |
 | `/api/auth` | authRoutes | Register, login, OTP, tokens, change-password |
 | `/api/upload` | uploadRoutes | Image upload (provider abstraction) |
-| `/api/trips` | tripRoutes + seatLockRoutes | Trips, stops, attributes, seat locking, search/options/start/cancel + route view, stops replace, pickup status |
+| `/api/trips` | tripRoutes + seatLockRoutes | Trips, stops, attributes, seat locking, search/options/start/cancel + route view, stops replace, pickup status. Listing filters: driver my-trips + passenger search + passenger bookings accept `today=true` (Jordan calendar day, recurrence-aware) and driver my-trips / passenger bookings accept `requested=true` (trips/bookings materialized from accepted ride requests) |
 | `/api/maps` | mapsRoutes | Route preview, reverse-geocode (spec 013) |
 | `/api/driver/dashboard` | dashboardRoutes | Legacy dashboard (metrics, today/upcoming) |
 | `/api/driver` | driverRoutes + driverVerificationRoutes | Driver profile/full, personal-data, ratings, notification-settings, account-status, delete-account, verification submit |
@@ -494,7 +494,7 @@ All under `/api` (`main-server/Routes/index.ts`):
 | `/api/notifications` | notificationRoutes | List / mark-read |
 | `/api/settings/notifications` | notificationSettingRoutes | Per-type preferences |
 | `/api/vehicles` | vehicleRoutes | One-vehicle upsert |
-| `/api/chat` | chatRoutes | Trip/ticket chat history |
+| `/api/chat` | chatRoutes | Chat list page `GET /conversations` (booking chats + support chats with who/trip/`is_support`/unread/last message) + trip/ticket chat history |
 
 ---
 

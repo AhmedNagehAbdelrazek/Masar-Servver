@@ -348,6 +348,30 @@ async function addMessage(user, ticketId, messageText) {
     timestamp: Date.now(),
   });
 
+  // Chat-list realtime update: owner + assigned agent re-order/badge their
+  // conversation lists even when not joined to the ticket room.
+  try {
+    const listUpdate = {
+      conversation_type: 'support',
+      support_ticket_id: ticketId,
+      booking_id: ticket.bookingId || null,
+      trip_id: ticket.tripId || null,
+      message: {
+        ...serialized,
+        message_type: 'text',
+        booking_id: null,
+        support_ticket_id: ticketId,
+      },
+      last_message_at: serialized.created_at,
+      created_at: serialized.created_at,
+      timestamp: Date.now(),
+    };
+    realtimeService.emitToUser(ticket.userId, 'chat:new_message', listUpdate);
+    if (ticket.assignedTo) realtimeService.emitToUser(ticket.assignedTo, 'chat:new_message', listUpdate);
+  } catch (err) {
+    console.warn('[supportTicketService] chat list update failed:', err.message);
+  }
+
   // Notify the other party: owner hears from staff, assigned agent hears from
   // the owner (falls back to the owner when nobody is assigned).
   const recipientId = user.id === ticket.userId ? (ticket.assignedTo || null) : ticket.userId;

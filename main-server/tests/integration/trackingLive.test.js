@@ -217,6 +217,66 @@ describe('US2 Realtime - join auth and live ingest', () => {
     }
   });
 
+  it('driver within 1km of the pickup fires the one-time confirm-ride-start event', async () => {
+    const driver = await openSocket(driverToken);
+    const passenger = await openSocket(passengerToken);
+    try {
+      await emitWithAck(driver, 'tracking:join', { trip_id: tripId });
+      await emitWithAck(passenger, 'tracking:join', { trip_id: tripId });
+      const prompt = waitFor(passenger, 'tracking:driver_near_pickup');
+      await emitWithAck(driver, 'tracking:location', { trip_id: tripId, ...PICKUP_POINT, speed: 40 });
+
+      const event = await prompt;
+      expect(event.booking_id).toBe(bookingId);
+      expect(event.trip_id).toBe(tripId);
+      expect(event.action).toBe('confirm_ride_start');
+      expect(event.screen).toBe('booking_details');
+      expect(event.distance_m).toBeLessThanOrEqual(1000);
+
+      // Deduped: a second ingest at the same spot does not fire again.
+      await trackingService.updateLocation({ id: DRIVER_ID, role: 'driver' }, { tripId, ...PICKUP_POINT, speed: 40 });
+      const notes = await Notification.findAll({ where: { userId: PASSENGER_ID } });
+      expect(notes.filter((n) => n.type === 'DRIVER_NEARBY_CONFIRM_START')).toHaveLength(1);
+      const note = notes.find((n) => n.type === 'DRIVER_NEARBY_CONFIRM_START');
+      expect(note.data).toMatchObject({ booking_id: bookingId, action: 'confirm_ride_start' });
+    } finally {
+      driver.disconnect();
+      passenger.disconnect();
+    }
+  });
+
+  it('onboard passenger near the drop point fires the one-time confirm-ride-end event', async () => {
+    // Board the passenger first (pickup already done, ride not ended yet).
+    const booking = await Booking.findByPk(bookingId);
+    await booking.update({ pickupStatus: 'picked_up', pickedUpAt: new Date() });
+
+    const driver = await openSocket(driverToken);
+    const passenger = await openSocket(passengerToken);
+    try {
+      await emitWithAck(driver, 'tracking:join', { trip_id: tripId });
+      await emitWithAck(passenger, 'tracking:join', { trip_id: tripId });
+      const drop = waitFor(passenger, 'tracking:near_dropoff');
+      // Driver is at the trip destination (the booking's drop point).
+      await emitWithAck(driver, 'tracking:location', { trip_id: tripId, lat: 32.5568, lng: 35.8469, speed: 40 });
+
+      const event = await drop;
+      expect(event.booking_id).toBe(bookingId);
+      expect(event.action).toBe('confirm_ride_end');
+      expect(event.screen).toBe('booking_details');
+      expect(event.distance_m).toBeLessThanOrEqual(1000);
+
+      const notes = await Notification.findAll({ where: { userId: PASSENGER_ID } });
+      expect(notes.filter((n) => n.type === 'NEAR_DROPOFF')).toHaveLength(1);
+      expect(notes.find((n) => n.type === 'NEAR_DROPOFF').data).toMatchObject({
+        booking_id: bookingId,
+        action: 'confirm_ride_end',
+      });
+    } finally {
+      driver.disconnect();
+      passenger.disconnect();
+    }
+  });
+
   it('cancelled bookings and completed trips lose live access', async () => {
     const passenger = await openSocket(passengerToken);
     try {

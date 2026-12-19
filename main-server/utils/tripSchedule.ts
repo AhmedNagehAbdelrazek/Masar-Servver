@@ -1,3 +1,6 @@
+import { Op } from 'sequelize';
+import { jordanStartOfToday, jordanWeekday } from './time';
+
 /**
  * Booking window helpers.
  *
@@ -56,7 +59,53 @@ export function canRateBooking(
   return hasTripStarted(tripStatus) && !inactive;
 }
 
-const tripSchedule = { hasTripDeparted, hasTripStarted, canRateBooking };
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Sequelize `where` fragment for trips that run on the Jordan calendar
+ * "today" (Asia/Amman), recurrence-aware:
+ * - one-off trips departing inside the [today, tomorrow) Jordan window;
+ * - recurring series that have started by today (stored departureTime is the
+ *   first occurrence), are still active on today's weekday (series end not
+ *   before today, or no end), and repeat on today's weekday.
+ * Shared by the driver my-trips and passenger bookings "today" filters so
+ * both screens agree on what "today's trips" are.
+ */
+export function buildTodayTripsWhere(): Record<string, unknown> {
+  const todayStart = jordanStartOfToday();
+  const tomorrowStart = new Date(todayStart.getTime() + DAY_MS);
+  return {
+    [Op.or]: [
+      {
+        isRecurring: false,
+        departureTime: { [Op.gte]: todayStart, [Op.lt]: tomorrowStart },
+      },
+      {
+        isRecurring: true,
+        departureTime: { [Op.lt]: tomorrowStart },
+        recurrenceDays: { [Op.contains]: [jordanWeekday(todayStart)] },
+        [Op.or]: [
+          { recurrenceEndDate: { [Op.gte]: todayStart } },
+          { recurrenceEndDate: { [Op.is]: null } },
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * Accept the loose boolean spellings clients use in query strings
+ * (`true/false/1/0/yes/no/on/off`). `undefined`/`null`/'' are "not provided".
+ */
+export function parseQueryBoolean(value: unknown): boolean | null {
+  if (value === undefined || value === null || value === '') return null;
+  const s = String(value).trim().toLowerCase();
+  if (['true', '1', 'yes', 'on'].includes(s)) return true;
+  if (['false', '0', 'no', 'off'].includes(s)) return false;
+  return null;
+}
+
+const tripSchedule = { hasTripDeparted, hasTripStarted, canRateBooking, buildTodayTripsWhere, parseQueryBoolean };
 export default tripSchedule;
 
 // CommonJS interop (matches the other utils consumed by both tsx and dist).

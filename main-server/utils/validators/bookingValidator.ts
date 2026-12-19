@@ -211,6 +211,12 @@ export const passengerBookingListValidation: ValidationChain[] = [
   query('trip_id')
     .optional()
     .isUUID().withMessage(V.TRIP_ID_MUST_BE_A_VALID_UUID_2),
+  query('today')
+    .optional()
+    .isIn(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).withMessage(V.TODAY_MUST_BE_A_BOOLEAN),
+  query('requested')
+    .optional()
+    .isIn(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).withMessage(V.REQUESTED_MUST_BE_A_BOOLEAN),
   query('page')
     .optional()
     .isInt({ min: 1 }).withMessage(V.PAGE_MUST_BE_A_POSITIVE_INTEGER),

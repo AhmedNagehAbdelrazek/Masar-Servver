@@ -118,6 +118,14 @@ export function jordanStartOfToday(): Date {
   return jordanDateOnly(new Date());
 }
 
+/** `YYYY-MM-DD` of the Jordan calendar day containing the instant. */
+export function jordanDateString(d: Date | string | number): string {
+  const shifted = new Date(new Date(d).getTime() + JORDAN_OFFSET_MS);
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${shifted.getUTCFullYear()}-${month}-${day}`;
+}
+
 const timeUtils = {
   JORDAN_TZ,
   JORDAN_OFFSET,
@@ -133,6 +141,7 @@ const timeUtils = {
   jordanMinutesOfDay,
   jordanWeekday,
   jordanStartOfToday,
+  jordanDateString,
 };
 export default timeUtils;
 

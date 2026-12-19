@@ -5,15 +5,15 @@ import * as mapsC from '../Controllers/mapsController';
 import protect from '../middlewares/protect';
 import { roleGuard } from '../middlewares/roleGuard';
 import validate from '../middlewares/validatorMiddleware';
-import { createTripValidation, updateTripValidation, tripParamValidation, tripPassengersValidation, searchAvailableTripsValidation, cancelTripValidation, abandonTripValidation, confirmPassengersValidation } from '../utils/validators/tripValidator';
+import { createTripValidation, updateTripValidation, tripParamValidation, tripPassengersValidation, searchAvailableTripsValidation, cancelTripValidation, abandonTripValidation, confirmPassengersValidation, driverTripsValidation } from '../utils/validators/tripValidator';
 import { replaceStopsValidation, pickupPreviewValidation, pickupStatusValidation } from '../utils/validators/mapsValidator';
 import { param } from 'express-validator';
 
 // Create trip (driver only)
 router.post('/', protect, roleGuard(['driver']), ...createTripValidation, validate, c.createTrip);
 
-// Get driver's trips
-router.get('/driver/my-trips', protect, roleGuard(['driver']), c.getDriverTrips);
+// Get driver's trips (filters: status, today=true, requested=true)
+router.get('/driver/my-trips', protect, roleGuard(['driver']), ...driverTripsValidation, validate, c.getDriverTrips);
 
 // Search available trips (passengers)
 router.get('/search/available', protect, ...searchAvailableTripsValidation, validate, c.getAvailableTrips);

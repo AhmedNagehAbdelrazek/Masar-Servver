@@ -203,6 +203,32 @@ describe('Booking chat (driver <-> passenger)', () => {
     passengerSocket.disconnect();
   });
 
+  it('pushes chat:new_message to both parties for the conversation list', async () => {
+    const driverSocket = await openSocket(driverToken);
+    const passengerSocket = await openSocket(passenger1Token);
+    try {
+      // Neither side joins the room: the list update reaches user rooms.
+      const driverList = waitFor(driverSocket, 'chat:new_message');
+      const passengerList = waitFor(passengerSocket, 'chat:new_message');
+      const sendAck = await emitWithAck(passengerSocket, 'chat:send', {
+        booking_id: bookingId,
+        message: 'for the list page',
+      });
+      expect(sendAck.status).toBe('ok');
+
+      for (const update of [await driverList, await passengerList]) {
+        expect(update.conversation_type).toBe('booking');
+        expect(update.booking_id).toBe(bookingId);
+        expect(update.trip_id).toBe(tripId);
+        expect(update.message.message).toBe('for the list page');
+        expect(update.last_message_at).toBeDefined();
+      }
+    } finally {
+      driverSocket.disconnect();
+      passengerSocket.disconnect();
+    }
+  });
+
   it('rejects users without a booking on the trip', async () => {
     const outsiderSocket = await openSocket(passenger2Token);
 

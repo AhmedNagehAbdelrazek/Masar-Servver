@@ -54,14 +54,37 @@ function freeTripsFor(sub) {
   return { max: limit, used, remaining: Math.max(0, limit - used) };
 }
 
+/**
+ * Every active plan in the driver's FIFO queue with the money still left on
+ * it. Sent with the rest of the driver's data so the app can show the
+ * remaining amount of each subscribed plan, not just the current one.
+ */
+function toActivePlans(activeSubs, currentSubId, now) {
+  return (activeSubs || []).map((sub) => ({
+    subscription_id: sub.id,
+    plan_name: sub.planName,
+    period_days: sub.planPeriodDays,
+    percentage_cut: Number(sub.planPercentageCut),
+    // Remaining money on this plan (FIFO commission is deducted from it).
+    balance: Number(sub.balance) || 0,
+    currency: 'JOD',
+    expires_at: sub.expiresAt,
+    days_remaining: Math.max(0, Math.ceil((new Date(sub.expiresAt).getTime() - now) / DAY_MS)),
+    free_trips: freeTripsFor(sub),
+    is_current: currentSubId ? sub.id === currentSubId : false,
+  }));
+}
+
 async function toSubscriptionSection(driverId) {
   const current = await balanceService.findCurrentSubscription(driverId);
   if (!current) {
-    return { tier: 'free', price: 0, currency: 'JOD', expires_at: null, days_remaining: 0, free_trips: null, is_active: false };
+    return { tier: 'free', price: 0, currency: 'JOD', expires_at: null, days_remaining: 0, free_trips: null, is_active: false, balance: 0, plan_name: 'free', active_plans: [] };
   }
   const now = Date.now();
   const daysRemaining = Math.max(0, Math.ceil((new Date(current.expiresAt).getTime() - now) / DAY_MS));
   const isActive = current.status === 'active' && new Date(current.expiresAt).getTime() > now;
+  // Remaining amount per subscribed plan (queue order, current plan first).
+  const activeSubs = await balanceService.getActiveSubscriptions(driverId);
   return {
     tier: String(current.planName || 'free').toLowerCase(),
     price: Number(current.planCost || 0),
@@ -70,6 +93,10 @@ async function toSubscriptionSection(driverId) {
     days_remaining: daysRemaining,
     free_trips: freeTripsFor(current),
     is_active: isActive,
+    // Remaining money on the current plan + every other active plan.
+    balance: Number(current.balance || 0),
+    plan_name: current.planName,
+    active_plans: toActivePlans(activeSubs, current.id, now),
   };
 }
 
@@ -389,6 +416,12 @@ async function getSubscription(driverId) {
           ),
           balance: Number(current.balance || 0),
           plan_name: current.planName,
+          // Remaining amount for every subscribed (active) plan in queue order.
+          active_plans: toActivePlans(
+            await balanceService.getActiveSubscriptions(driverId),
+            current.id,
+            now
+          ),
           free_trips: freeTripsFor(current),
           is_active: isActive,
         }

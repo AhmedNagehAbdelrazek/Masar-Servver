@@ -493,6 +493,16 @@ const TEMPLATES = {
     ar: { title: 'الصعود التالي', body: 'الصعود التالي: {label} على بعد {distance_m} متر.' },
     en: { title: 'Next pickup', body: 'Next pickup: {label}, {distance_m} meters away.' },
   },
+  // spec 013 fixes: confirm-start / near-dropoff prompts (one-time, distance
+  // based, sent alongside tracking:driver_near_pickup / tracking:near_dropoff)
+  DRIVER_NEARBY_CONFIRM_START: {
+    ar: { title: 'السائق قريب منك', body: 'السائق على بُعد {distance_m} متر من نقطة صعودك ({route}). يمكنك تأكيد بدء الرحلة الآن.' },
+    en: { title: 'Your driver is close', body: 'Your driver is {distance_m} meters from your pickup ({route}). You can confirm the ride has started.' },
+  },
+  NEAR_DROPOFF: {
+    ar: { title: 'أنت قريب من وجهتك', body: 'أنت على بُعد {distance_m} متر من نقطة نزولك ({route}). يمكنك تأكيد نهاية الرحلة الآن.' },
+    en: { title: 'Approaching your drop-off', body: 'You are {distance_m} meters from your drop-off point ({route}). You can confirm the ride has ended.' },
+  },
 
   ACCOUNT_WARNING: {
     ar: { title: 'تم إصدار إنذار على حسابك', body: 'تم تسجيل إنذار على حسابك. السبب: {reason}. يرجى الالتزام بقواعد المنصة.' },
