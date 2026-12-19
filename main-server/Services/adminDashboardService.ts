@@ -1431,6 +1431,82 @@ async function decideAvatar(adminId, driverId, decision, reason) {
   };
 }
 
+/**
+ * Dashboard: set the driver's avatar from the dossier. The upload goes
+ * through the SAME pending review as driver-submitted avatars — the change
+ * shows up in the verification tab (المستندات) for approval, which is what
+ * promotes it into the live avatar.
+ */
+async function setDriverAvatar(adminId, driverId, avatarUrl) {
+  const driver = await getDriverOrThrow(driverId);
+  const nextAvatar = avatarUrl == null || String(avatarUrl).trim() === ''
+    ? null
+    : String(avatarUrl).trim();
+  if (!nextAvatar) throw ApiErrors.validation('AVATAR_URL_IS_REQUIRED');
+  if (nextAvatar === driver.avatarUrl) throw ApiErrors.conflict('AVATAR_ALREADY_SET');
+
+  await driver.update({
+    pendingAvatarUrl: nextAvatar,
+    avatarStatus: 'pending',
+    avatarRejectionReason: null,
+  });
+
+  await adminAuditService.record({
+    actorId: adminId,
+    userId: driverId,
+    action: 'avatar_submitted_by_admin',
+    before: { avatar_status: driver.avatarStatus ?? 'none' },
+    after: { avatar_status: 'pending', pending_avatar_url: nextAvatar },
+    reason: null,
+    source: 'admin_driver_avatar',
+  });
+
+  return {
+    avatar: {
+      status: 'pending',
+      current_url: toAbsoluteMediaUrl(driver.avatarUrl),
+      pending_url: toAbsoluteMediaUrl(nextAvatar),
+    },
+  };
+}
+
+/**
+ * Dashboard: remove the driver's avatar entirely (immediate admin action —
+ * deletions are not reviewable, unlike uploads).
+ */
+async function deleteDriverAvatar(adminId, driverId) {
+  const driver = await getDriverOrThrow(driverId);
+  if (!driver.avatarUrl && !driver.pendingAvatarUrl) {
+    throw ApiErrors.conflict('DRIVER_HAS_NO_AVATAR');
+  }
+
+  const previous = driver.avatarUrl;
+  await driver.update({
+    avatarUrl: null,
+    pendingAvatarUrl: null,
+    avatarStatus: 'none',
+    avatarRejectionReason: null,
+  });
+
+  await adminAuditService.record({
+    actorId: adminId,
+    userId: driverId,
+    action: 'avatar_deleted',
+    before: { avatar_status: driver.avatarStatus ?? 'none', avatar_url: previous },
+    after: { avatar_status: 'none', avatar_url: null },
+    reason: null,
+    source: 'admin_driver_avatar',
+  });
+
+  return {
+    avatar: {
+      status: 'none',
+      current_url: null,
+      pending_url: null,
+    },
+  };
+}
+
 // ===== US4: Actions =====
 
 async function setDriverStatus(adminId, driverId, requestedStatus) {
@@ -1834,8 +1910,10 @@ module.exports = {
   applyStandingAction,
   decideDocument,
   decideAvatar,
+  setDriverAvatar,
+  deleteDriverAvatar,
   syncVerificationFromDocuments,
   listReservations,
 };
-export { DOCUMENT_KEYS, ALL_DOCUMENT_KEYS, deriveAccountStatus, getSummary, getRecentTrips, getTopRoutes, getPendingRequests, getLatestComplaints, listDrivers, getDriverStats, exportDrivers, sendDriverNotification, cancelTrip, getTripDetail, getDriverHeader, getDriverOverview, listDriverTrips, getDriverEvaluations, listDriverComplaints, getAccountLog, getCarDetails, getDocuments, setDriverStatus, applyStandingAction, decideDocument, decideAvatar, syncVerificationFromDocuments, listReservations };
+export { DOCUMENT_KEYS, ALL_DOCUMENT_KEYS, deriveAccountStatus, getSummary, getRecentTrips, getTopRoutes, getPendingRequests, getLatestComplaints, listDrivers, getDriverStats, exportDrivers, sendDriverNotification, cancelTrip, getTripDetail, getDriverHeader, getDriverOverview, listDriverTrips, getDriverEvaluations, listDriverComplaints, getAccountLog, getCarDetails, getDocuments, setDriverStatus, applyStandingAction, decideDocument, decideAvatar, setDriverAvatar, deleteDriverAvatar, syncVerificationFromDocuments, listReservations };
 export default module.exports;

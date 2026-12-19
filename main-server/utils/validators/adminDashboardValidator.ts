@@ -144,14 +144,23 @@ export const driverNotificationBodyValidation: ValidationChain[] = [
   body('type').optional().isString().trim().isLength({ max: 40 }).withMessage('VALIDATION_FAILED'),
 ];
 
-const _exported = { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, paginationQueryValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, driverComplaintsQueryValidation, adminSearchQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation };
+// POST /admin/dashboard/drivers/:driver_id/avatar { avatar_url } — the admin
+// sets a new avatar from the dossier (uploaded via POST /upload first).
+export const avatarBodyValidation: ValidationChain[] = [
+  body('avatar_url')
+    .trim()
+    .notEmpty().withMessage('AVATAR_URL_IS_REQUIRED')
+    .isLength({ max: 2048 }).withMessage('VALIDATION_FAILED'),
+];
+
+const _exported = { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, paginationQueryValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, driverComplaintsQueryValidation, adminSearchQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation, avatarBodyValidation };
 export default _exported;
 
 // CommonJS interop
 // @ts-ignore
 if (typeof module !== 'undefined' && module.exports) {
   // @ts-ignore
-  module.exports = { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, paginationQueryValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, driverComplaintsQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation };
+  module.exports = { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, paginationQueryValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, driverComplaintsQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation, avatarBodyValidation };
   // @ts-ignore
   module.exports.driverIdParamValidation = driverIdParamValidation;
   // @ts-ignore

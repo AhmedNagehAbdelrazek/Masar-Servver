@@ -10,6 +10,7 @@ let driverToken;
 
 const AVATAR_A = 'https://cdn.example.com/avatars/a.jpg';
 const AVATAR_B = 'https://cdn.example.com/avatars/b.jpg';
+const AVATAR_ADMIN = 'https://cdn.example.com/avatars/admin-set.jpg';
 
 beforeEach(async () => {
   await User.destroy({ where: {}, force: true });
@@ -149,5 +150,83 @@ describe('Driver avatar review flow (dashboard approval, like documents)', () =>
       .set('Authorization', `Bearer ${adminToken}`)
       .send({});
     expect(res.status).toBe(409);
+  });
+
+  it('admin can set a new avatar from the dossier (goes through pending review)', async () => {
+    const res = await getAgent()
+      .post(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ avatar_url: AVATAR_ADMIN });
+    expect(res.status).toBe(200);
+    expect(res.body.avatar).toMatchObject({ status: 'pending', pending_url: AVATAR_ADMIN });
+
+    // Nothing is applied until the verification-tab approval.
+    let row = await driverRow();
+    expect(row.avatarUrl).toBeNull();
+    expect(row.avatarStatus).toBe('pending');
+    expect(row.pendingAvatarUrl).toBe(AVATAR_ADMIN);
+
+    // The approval promotes it (same flow as driver uploads).
+    const approved = await getAgent()
+      .post(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar/approve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+    expect(approved.status).toBe(200);
+    row = await driverRow();
+    expect(row.avatarUrl).toBe(AVATAR_ADMIN);
+    expect(row.avatarStatus).toBe('approved');
+  });
+
+  it('admin avatar set validates the payload and rejects the current avatar', async () => {
+    const missing = await getAgent()
+      .post(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+    expect(missing.status).toBe(422);
+
+    await getAgent()
+      .post(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ avatar_url: AVATAR_ADMIN });
+    await getAgent()
+      .post(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar/approve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+
+    const duplicate = await getAgent()
+      .post(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ avatar_url: AVATAR_ADMIN });
+    expect(duplicate.status).toBe(409);
+  });
+
+  it('admin can delete the avatar outright (immediate)', async () => {
+    await getAgent()
+      .post(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ avatar_url: AVATAR_ADMIN });
+    await getAgent()
+      .post(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar/approve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+
+    const res = await getAgent()
+      .delete(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+    expect(res.status).toBe(200);
+    expect(res.body.avatar).toMatchObject({ status: 'none' });
+
+    const row = await driverRow();
+    expect(row.avatarUrl).toBeNull();
+    expect(row.avatarStatus).toBe('none');
+    expect(row.pendingAvatarUrl).toBeNull();
+
+    // Deleting again conflicts (nothing to delete).
+    const again = await getAgent()
+      .delete(`/api/admin/dashboard/drivers/${DRIVER_ID}/avatar`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+    expect(again.status).toBe(409);
   });
 });

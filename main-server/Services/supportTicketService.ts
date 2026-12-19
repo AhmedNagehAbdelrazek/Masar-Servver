@@ -3,6 +3,7 @@ import { Op } from 'sequelize';
 import { ApiErrors } from '../utils/ApiError';
 import { parsePagination, buildPagination } from '../utils/pagination';
 import { maskPhone } from '../utils/masking';
+import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
 import auditService from './auditService';
 import notificationService from './notificationService';
 import realtimeService from './realtimeService';
@@ -24,6 +25,16 @@ function serializeTicket(ticket, options = {}) {
     user_name: ticket.user ? ticket.user.fullName : null,
     user_role: ticket.user ? ticket.user.role : null,
     user_phone: ticket.user ? maskPhone(ticket.user.phone) : null,
+    // Dashboard chat header avatar for the ticket owner.
+    user_avatar: ticket.user ? toAbsoluteMediaUrl(ticket.user.avatarUrl) : null,
+    user: ticket.user
+      ? {
+          id: ticket.user.id,
+          full_name: ticket.user.fullName,
+          role: ticket.user.role,
+          avatar_url: toAbsoluteMediaUrl(ticket.user.avatarUrl),
+        }
+      : null,
     category: ticket.category,
     subject: ticket.subject,
     description: ticket.description,
@@ -165,7 +176,7 @@ async function listTickets(user, filters = {}) {
 async function getTicket(user, ticketId) {
   const ticket = await SupportTicket.findByPk(ticketId, {
     include: [
-      { model: User, as: 'user', attributes: ['id', 'fullName', 'phone', 'role'] },
+      { model: User, as: 'user', attributes: ['id', 'fullName', 'avatarUrl', 'phone', 'role'] },
       {
         model: SupportTicketMessage,
         as: 'messages',

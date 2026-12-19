@@ -410,6 +410,19 @@ conversation for deep-linking:
 Support messages carry `conversation_type: "support"` + `support_ticket_id`.
 Handle both in your push/in-app tap handler to land on the right thread.
 
+### 6.5 Follow-up (2026-12-19 round 2)
+
+- **Driver avatar now requires admin approval**: after `PUT /driver/personal-data { avatar_url }`
+  the app should read `personal_data.avatar_status` / `pending_avatar_url`
+  (`pending` = awaiting approval, `approved` = applied, `rejected` = denied with
+  `avatar_rejection_reason`) and keep showing the CURRENT `avatar_url` until an
+  approval lands. The update response also carries
+  `avatar_submitted_for_review: true`.
+- **Password rule checklist** (dashboard parity): the same
+  `^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$` rule
+  applies to every password change — show the live per-rule checklist under the
+  password field everywhere the driver app changes passwords too.
+
 ---
 
 ## 7) QA checklist

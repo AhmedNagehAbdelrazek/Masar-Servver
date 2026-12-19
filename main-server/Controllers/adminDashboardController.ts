@@ -223,6 +223,37 @@ const rejectDriverAvatar = catchAsync(async (req: Request, res: Response): Promi
   successResponse(res, result);
 });
 
+const setDriverAvatar = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const { driver_id } = req.params as { driver_id: string };
+  const { avatar_url } = req.body as { avatar_url?: string };
+  const result = await (adminDashboardService as unknown as { setDriverAvatar: (actorId: string, driverId: string, avatarUrl: string | undefined) => Promise<unknown> }).setDriverAvatar(String(authReq.user?.id), driver_id, avatar_url);
+  (auditService as unknown as { track: (p: unknown) => void }).track({
+    action: 'dashboard.avatar.set',
+    resourceType: 'user',
+    resourceId: driver_id,
+    actorId: authReq.user?.id,
+    payload: { source: 'dossier' },
+  });
+  (auditService as unknown as { markResource: (res: Response, r: unknown) => void }).markResource(res, { type: 'driver', id: driver_id });
+  successResponse(res, result);
+});
+
+const deleteDriverAvatar = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const { driver_id } = req.params as { driver_id: string };
+  const result = await (adminDashboardService as unknown as { deleteDriverAvatar: (actorId: string, driverId: string) => Promise<unknown> }).deleteDriverAvatar(String(authReq.user?.id), driver_id);
+  (auditService as unknown as { track: (p: unknown) => void }).track({
+    action: 'dashboard.avatar.delete',
+    resourceType: 'user',
+    resourceId: driver_id,
+    actorId: authReq.user?.id,
+    payload: {},
+  });
+  (auditService as unknown as { markResource: (res: Response, r: unknown) => void }).markResource(res, { type: 'driver', id: driver_id });
+  successResponse(res, result);
+});
+
 export {
   getSummary,
   getRecentTrips,
@@ -249,6 +280,8 @@ export {
   rejectDocument,
   approveDriverAvatar,
   rejectDriverAvatar,
+  setDriverAvatar,
+  deleteDriverAvatar,
   listReservations,
 };
 
@@ -278,5 +311,7 @@ export default {
   rejectDocument,
   approveDriverAvatar,
   rejectDriverAvatar,
+  setDriverAvatar,
+  deleteDriverAvatar,
   listReservations,
 };

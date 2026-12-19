@@ -6,7 +6,7 @@ import { roleGuard } from '../middlewares/roleGuard';
 import { requirePermission } from '../middlewares/permissionGuard';
 import validate from '../middlewares/validatorMiddleware';
 import { PERMISSION_RESOURCES } from '../config/constants';
-import { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, driverComplaintsQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation } from '../utils/validators/adminDashboardValidator';
+import { driverIdParamValidation, documentKeyParamValidation, statusBodyValidation, accountActionBodyValidation, rejectReasonBodyValidation, recentTripsQueryValidation, driversListValidation, driverTripsQueryValidation, driverEvaluationsQueryValidation, driverComplaintsQueryValidation, reservationsQueryValidation, tripIdParamValidation, driverNotificationBodyValidation, cancelTripBodyValidation, avatarBodyValidation } from '../utils/validators/adminDashboardValidator';
 
 // Managers (support/moderator) reach these routes through their per-resource
 // permission set; role `admin` always bypasses the permission check.
@@ -46,6 +46,10 @@ router.post('/drivers/:driver_id/documents/:document_key/reject', protect, roleG
 // Driver avatar review (same approval shape as the documents above).
 router.post('/drivers/:driver_id/avatar/approve', protect, roleGuard([...staff]), requirePermission(R.DRIVERS), ...driverIdParamValidation, validate, c.approveDriverAvatar);
 router.post('/drivers/:driver_id/avatar/reject', protect, roleGuard([...staff]), requirePermission(R.DRIVERS), ...driverIdParamValidation, ...rejectReasonBodyValidation, validate, c.rejectDriverAvatar);
+// Admin-driven avatar change (goes through the same pending review shown in
+// the verification tab) and avatar deletion (immediate).
+router.post('/drivers/:driver_id/avatar', protect, roleGuard([...staff]), requirePermission(R.DRIVERS), ...driverIdParamValidation, ...avatarBodyValidation, validate, c.setDriverAvatar);
+router.delete('/drivers/:driver_id/avatar', protect, roleGuard([...staff]), requirePermission(R.DRIVERS), ...driverIdParamValidation, validate, c.deleteDriverAvatar);
 
 // ===== US5: Shared listings =====
 router.get('/reservations', protect, roleGuard([...staff]), requirePermission(R.BOOKINGS), ...reservationsQueryValidation, validate, c.listReservations);

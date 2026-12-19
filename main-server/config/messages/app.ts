@@ -211,6 +211,9 @@ export const APP_MESSAGES = {
   // Driver avatar review
   INVALID_AVATAR_DECISION: { en: 'avatar decision must be approved or rejected', ar: 'يجب أن يكون قرار الصورة approved أو rejected' },
   NO_PENDING_AVATAR_TO_REVIEW: { en: 'There is no pending avatar to review', ar: 'لا توجد صورة شخصية بانتظار المراجعة' },
+  AVATAR_URL_IS_REQUIRED: { en: 'avatar_url is required', ar: 'رابط الصورة الشخصية مطلوب' },
+  AVATAR_ALREADY_SET: { en: 'This avatar is already the current one', ar: 'هذه الصورة هي الحالية بالفعل' },
+  DRIVER_HAS_NO_AVATAR: { en: 'The driver has no avatar to delete', ar: 'لا يوجد صورة شخصية لحذفها' },
   YOU_ARE_NOT_A_MEMBER_OF_THIS_CONVERSATION: { en: 'You are not a member of this conversation', ar: 'أنت لست عضواً في هذه المحادثة' },
   YOU_ARE_NOT_A_MEMBER_OF_THIS_BOOKING_CHAT: { en: 'You are not a member of this booking chat', ar: 'أنت لست عضواً في محادثة الحجز هذه' },
   YOU_ARE_NOT_A_MEMBER_OF_THIS_SUPPORT_TICKET: { en: 'You are not a member of this support ticket', ar: 'أنت لست عضواً في تذكرة الدعم هذه' },

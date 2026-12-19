@@ -12,6 +12,7 @@ import {
 import { parsePagination, buildPagination } from '../utils/pagination';
 import { ApiErrors } from '../utils/ApiError';
 import { maskPhone } from '../utils/masking';
+import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
 import * as penaltyService from './penaltyService';
 import { daysAgo, percentChange } from '../utils/statChange';
 
@@ -121,12 +122,12 @@ async function listTripConversations(query, page, limit, offset) {
     const [booking, last] = await Promise.all([
       Booking.findByPk(g.bookingId, {
         include: [
-          { model: User, as: 'passenger', attributes: ['id', 'fullName', 'phone'] },
+          { model: User, as: 'passenger', attributes: ['id', 'fullName', 'avatarUrl', 'phone'] },
           {
             model: Trip,
             as: 'trip',
             attributes: ['id', 'originCity', 'destinationCity', 'status'],
-            include: [{ model: User, as: 'driver', attributes: ['id', 'fullName', 'phone'] }],
+            include: [{ model: User, as: 'driver', attributes: ['id', 'fullName', 'avatarUrl', 'phone'] }],
           },
         ],
       }),
@@ -137,10 +138,10 @@ async function listTripConversations(query, page, limit, offset) {
       booking_id: booking.id,
       trip_no: booking.trip?.id || booking.tripId,
       driver: booking.trip?.driver
-        ? { ...booking.trip.driver.toJSON(), phone: maskPhone(booking.trip.driver.phone) }
+        ? { ...booking.trip.driver.toJSON(), phone: maskPhone(booking.trip.driver.phone), avatar_url: toAbsoluteMediaUrl(booking.trip.driver.avatarUrl) }
         : null,
       passenger: booking.passenger
-        ? { ...booking.passenger.toJSON(), phone: maskPhone(booking.passenger.phone) }
+        ? { ...booking.passenger.toJSON(), phone: maskPhone(booking.passenger.phone), avatar_url: toAbsoluteMediaUrl(booking.passenger.avatarUrl) }
         : null,
       route: booking.trip ? `${booking.trip.originCity} ← ${booking.trip.destinationCity}` : null,
       last_message: last ? last.message : null,
@@ -165,7 +166,7 @@ async function listAdminConversations(query, page, limit, offset) {
 
   const { rows, count } = await SupportTicket.findAndCountAll({
     where,
-    include: [{ model: User, as: 'user', attributes: ['id', 'fullName', 'phone'], required: Boolean(query.search) }],
+    include: [{ model: User, as: 'user', attributes: ['id', 'fullName', 'avatarUrl', 'phone'], required: Boolean(query.search) }],
     order: [['updatedat', 'DESC']],
     offset,
     limit,
@@ -176,7 +177,7 @@ async function listAdminConversations(query, page, limit, offset) {
     const last = await Message.findOne({ where: { supportTicketId: t.id }, order: [['createdat', 'DESC']] });
     data.push({
       ticket_id: t.id,
-      user: t.user ? { ...t.user.toJSON(), phone: maskPhone(t.user.phone) } : null,
+      user: t.user ? { ...t.user.toJSON(), phone: maskPhone(t.user.phone), avatar_url: toAbsoluteMediaUrl(t.user.avatarUrl) } : null,
       subject: t.subject,
       category: t.category,
       status: t.status,
@@ -197,12 +198,12 @@ async function listConversations(query = {}) {
 async function getTripThread(bookingId, query = {}) {
   const booking = await Booking.findByPk(bookingId, {
     include: [
-      { model: User, as: 'passenger', attributes: ['id', 'fullName', 'phone', 'createdat'] },
+      { model: User, as: 'passenger', attributes: ['id', 'fullName', 'avatarUrl', 'phone', 'createdat'] },
       {
         model: Trip,
         as: 'trip',
         attributes: ['id', 'driverId', 'originCity', 'destinationCity', 'departureTime', 'status'],
-        include: [{ model: User, as: 'driver', attributes: ['id', 'fullName', 'phone', 'avgRating', 'createdat'] }],
+        include: [{ model: User, as: 'driver', attributes: ['id', 'fullName', 'avatarUrl', 'phone', 'avgRating', 'createdat'] }],
       },
     ],
   });
@@ -244,11 +245,12 @@ async function getTripThread(bookingId, query = {}) {
       ? {
         ...booking.trip.driver.toJSON(),
         phone: maskPhone(booking.trip.driver.phone),
+        avatar_url: toAbsoluteMediaUrl(booking.trip.driver.avatarUrl),
         avg_rating: Number(booking.trip.driver.avgRating) || 0,
       }
       : null,
     passenger: booking.passenger
-      ? { ...booking.passenger.toJSON(), phone: maskPhone(booking.passenger.phone) }
+      ? { ...booking.passenger.toJSON(), phone: maskPhone(booking.passenger.phone), avatar_url: toAbsoluteMediaUrl(booking.passenger.avatarUrl) }
       : null,
     penalty_action: {
       passenger_id: booking.passengerId,
