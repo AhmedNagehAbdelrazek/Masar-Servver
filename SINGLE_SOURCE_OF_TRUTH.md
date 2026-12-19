@@ -471,7 +471,7 @@ All under `/api` (`main-server/Routes/index.ts`):
 | Mount | Router | Area |
 |---|---|---|
 | `/api/healthz`, `/api/health` | health / realtimeHealth | Liveness & realtime metrics |
-| `/api/auth` | authRoutes | Register, login, OTP, tokens, change-password |
+| `/api/auth` | authRoutes | Register, login (identifier = phone **or email**; `role` accepts `passenger|driver|admin|support|moderator` — the expected role must match the account role), OTP, tokens, change-password |
 | `/api/upload` | uploadRoutes | Image upload (provider abstraction) |
 | `/api/trips` | tripRoutes + seatLockRoutes | Trips, stops, attributes, seat locking, search/options/start/cancel + route view, stops replace, pickup status. Listing filters: driver my-trips + passenger search + passenger bookings accept `today=true` (Jordan calendar day, recurrence-aware) and driver my-trips / passenger bookings accept `requested=true` (trips/bookings materialized from accepted ride requests) |
 | `/api/maps` | mapsRoutes | Route preview, reverse-geocode (spec 013) |

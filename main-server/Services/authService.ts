@@ -384,9 +384,15 @@ export async function registerPassword(authHeader: string | undefined, data: { p
 // ===== LOGIN =====
 
 export async function login(phone: string, password: string, expectedRole: string): Promise<{ access_token: string; refresh_token: string; user: { id: string; phone: string; countryCode: string | null | undefined; role: string; fullName: string | null | undefined; isVerified: boolean } }> {
-  const user = await (User as unknown as { findOne: (opts: unknown) => Promise<(unknown & { id: string; phone: string; countryCode: string | null; role: string; fullName: string | null; isVerified: boolean; status: string; passwordHash: string; update: (data: unknown) => Promise<void> }) | null> }).findOne({ where: { phone } });
+  // The identifier may be a phone number OR an email address (dashboard
+  // managers log in with either). Emails are matched case-insensitively.
+  const identifier = String(phone ?? '').trim();
+  const isEmail = identifier.includes('@');
+  const user = isEmail
+    ? await (User as unknown as { findOne: (opts: unknown) => Promise<(unknown & { id: string; phone: string; countryCode: string | null; role: string; fullName: string | null; isVerified: boolean; status: string; passwordHash: string; update: (data: unknown) => Promise<void> }) | null> }).findOne({ where: { email: identifier.toLowerCase() } })
+    : await (User as unknown as { findOne: (opts: unknown) => Promise<(unknown & { id: string; phone: string; countryCode: string | null; role: string; fullName: string | null; isVerified: boolean; status: string; passwordHash: string; update: (data: unknown) => Promise<void> }) | null> }).findOne({ where: { phone: identifier } });
   if (!user) {
-    throw ApiErrors.unauthorized('INVALID_PHONE_OR_PASSWORD');
+    throw ApiErrors.unauthorized(isEmail ? 'INVALID_EMAIL_OR_PASSWORD' : 'INVALID_PHONE_OR_PASSWORD');
   }
 
   if (user.status === 'banned') {

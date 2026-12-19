@@ -82,13 +82,25 @@ export const onboardingPassengerProfileValidation: ValidationChain[] = [
 
 export const loginValidation: ValidationChain[] = [
   body('phone')
+    .optional({ nullable: true, checkFalsy: true })
     .trim()
-    .notEmpty().withMessage(V.PHONE_NUMBER_IS_REQUIRED as string),
+    .isString().withMessage(V.PHONE_NUMBER_IS_REQUIRED as string),
+  body('email')
+    .optional({ nullable: true, checkFalsy: true })
+    .trim()
+    .isEmail().withMessage(V.EMAIL_MUST_BE_A_VALID_EMAIL_ADDRESS as string),
   body('password')
     .notEmpty().withMessage(V.PASSWORD_IS_REQUIRED as string),
   body('role')
     .notEmpty().withMessage(V.ROLE_IS_REQUIRED as string)
-    .isIn(['passenger', 'driver', 'admin']).withMessage(V.ROLE_MUST_BE_PASSENGER_OR_DRIVER as string),
+    .isIn(['passenger', 'driver', 'admin', 'support', 'moderator']).withMessage(V.ROLE_MUST_BE_ONE_OF_PASSENGER_DRIVER_ADMIN_SUPPORT_MODERATOR as string)
+    .custom((value: string, meta: Meta): boolean => {
+      const body = (meta as unknown as { req: { body: Record<string, unknown> } }).req.body;
+      if (!body.phone && !body.email) {
+        throw new Error(V.PHONE_OR_EMAIL_IS_REQUIRED as string);
+      }
+      return true;
+    }),
 ];
 
 export const forgotPasswordValidation: ValidationChain[] = [
