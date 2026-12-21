@@ -38,10 +38,16 @@ function logMutation({ action, actorId, resourceType, resourceId, payload }) {
 function toSubscriptionDTO(sub) {
   const dto = {
     id: sub.id,
+    // Full plan snapshot: name, period, commission percentage cut, cost and
+    // free-plan flag — everything the driver's subscription page needs.
     plan: {
       name: sub.planName,
       period_days: Number(sub.planPeriodDays),
+      percentage_cut: Number(sub.planPercentageCut),
+      cost: Number(sub.planCost),
+      is_free: sub.plan ? Boolean(sub.plan.isFree) : null,
     },
+    // The amount of money left on this plan (FIFO commission deducts from it).
     balance: Number(sub.balance),
     status: sub.status,
     rejection_reason: sub.adminNotes || null,
@@ -71,8 +77,12 @@ function toCurrentDTO(sub, user) {
           id: sub.id,
           plan: {
             name: sub.planName,
+            period_days: Number(sub.planPeriodDays),
             percentage_cut: Number(sub.planPercentageCut),
+            cost: Number(sub.planCost),
+            is_free: sub.plan ? Boolean(sub.plan.isFree) : null,
           },
+          // Amount of money left on the current plan.
           balance: Number(sub.balance),
           expires_at: sub.expiresAt,
         }
@@ -189,6 +199,9 @@ async function createSubscription(driverId, data) {
 async function getMySubscriptions(driverId) {
   const subs = await DriverSubscription.findAll({
     where: { driverId },
+    // Plan association so is_free comes from the live plan (the rest of the
+    // plan data is snapshotted on the row itself).
+    include: [{ model: SubscriptionPlan, as: 'plan', attributes: ['id', 'isFree', 'isActive'] }],
     order: [['createdat', 'DESC']],
   });
   return subs.map(toSubscriptionDTO);
@@ -268,7 +281,12 @@ function mapSubscriptionRow(sub) {
       national_id_masked: maskNationalID(profile.nationalID),
     },
     plan: {
+      id: sub.plan ? sub.plan.id : sub.planId,
       name: sub.plan ? sub.plan.name : sub.planName,
+      period_days: Number(sub.planPeriodDays),
+      // Commission percentage cut of this plan + the money left on it — the
+      // dashboard subscription cards render both.
+      percentage_cut: Number(sub.planPercentageCut),
       cost: sub.plan ? Number(sub.plan.cost) : Number(sub.planCost),
       is_active: sub.plan ? sub.plan.isActive : null,
     },

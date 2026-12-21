@@ -164,6 +164,9 @@ import TripEvent from './TripEvent';
 
 (Trip as unknown as { hasMany: (m: unknown, o: unknown) => void }).hasMany(RequestOffer, { foreignKey: 'trip_id', as: 'offers' });
 (RequestOffer as unknown as { belongsTo: (m: unknown, o: unknown) => void }).belongsTo(Trip, { foreignKey: 'trip_id', as: 'trip' });
+// The booking an accepted offer materialized into (direct accept / attach
+// flow both set booking_id) — lets offer responses carry the booking data.
+(RequestOffer as unknown as { belongsTo: (m: unknown, o: unknown) => void }).belongsTo(Booking, { foreignKey: 'booking_id', as: 'booking' });
 
 // ===== BOOKING RELATIONS =====
 (Booking as unknown as { hasMany: (m: unknown, o: unknown) => void }).hasMany(Rating, { foreignKey: 'booking_id', as: 'ratings' });

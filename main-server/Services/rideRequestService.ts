@@ -1,4 +1,4 @@
-// @ts-nocheck
+﻿// @ts-nocheck
 import { Op } from 'sequelize';
 import { ApiErrors } from '../utils/ApiError';
 import { ensureOperational, loadOperationalUser } from '../utils/userAccess';
@@ -17,6 +17,7 @@ import realtimeService from './realtimeService';
 import routeService from './routeService';
 import tripService from './tripService';
 import { parseOptionalTimezoneAware } from '../utils/time';
+import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
 
 const { assertNoOverlappingTrip } = tripService;
 
@@ -34,17 +35,17 @@ function genderCompatible(trip, request) {
 function matchScore(trip, request) {
   let score = 0;
 
-  // 1. Route match — the strongest signal.
+  // 1. Route match â€” the strongest signal.
   if (trip.originCity === request.originCity) score += 100;
   if (trip.destinationCity === request.destinationCity) score += 100;
 
-  // 2. Time window — trips closest to the requested departure rank higher.
+  // 2. Time window â€” trips closest to the requested departure rank higher.
   const requested = request.originTime ? new Date(request.originTime).getTime() : Date.now();
   const actual = new Date(trip.departureTime).getTime();
   const diffMin = Math.round(Math.abs(requested - actual) / 60000);
   score -= Math.min(diffMin, 720) / 12; // up to ~60 points beyond 12h
 
-  // 3. Seat availability — more free seats is a little better.
+  // 3. Seat availability â€” more free seats is a little better.
   score += Math.min(Number(trip.availableSeats), 4);
 
   // 4. Gender preference compatibility.
@@ -113,7 +114,7 @@ async function getMatches(user, requestId) {
 }
 
 
-function serializeRideRequest(request : RideRequest, options = {}) {
+async function serializeRideRequest(request : RideRequest, options = {}) {
   const base = {
     id: request.id,
     passenger_id: request.passengerId,
@@ -139,7 +140,8 @@ function serializeRideRequest(request : RideRequest, options = {}) {
     created_at: request.createdat || request.createdAt,
   };
   if (options.includeOffers) {
-    base.offers = (request.offers || []).map(serializeOffer);
+    // Detailed offers (driver + trip + booking) inside the request payload.
+    base.offers = await Promise.all((request.offers || []).map((o) => serializeOfferDetailed(o, { request })));
   }
   return base;
 }
@@ -157,6 +159,96 @@ function serializeOffer(offer) {
     agreed_fare: offer.agreedFare !== null && offer.agreedFare !== undefined ? Number(offer.agreedFare) : null,
     booking_id: offer.bookingId,
     created_at: offer.createdat || offer.createdAt,
+  };
+}
+
+// ===== Detailed offer payload (driver + trip + booking + request) =====
+
+function serializeOfferDriver(driver) {
+  if (!driver) return null;
+  return {
+    id: driver.id,
+    full_name: driver.fullName,
+    phone: driver.phone != null ? maskPhone(driver.phone) : null,
+    rating: driver.avgRating != null ? Number(driver.avgRating) : 0,
+    avatar_url: toAbsoluteMediaUrl(driver.avatarUrl),
+  };
+}
+
+function serializeOfferTrip(trip) {
+  if (!trip) return null;
+  return {
+    trip_id: trip.id,
+    origin_city: trip.originCity,
+    origin_area: trip.originArea || null,
+    destination_city: trip.destinationCity,
+    destination_area: trip.destinationArea || null,
+    departure_time: trip.departureTime,
+    fare_per_seat: trip.farePerSeat != null ? Number(trip.farePerSeat) : null,
+    currency: trip.currency || 'JOD',
+    total_seats: trip.totalSeats,
+    available_seats: trip.availableSeats != null ? Number(trip.availableSeats) : null,
+    status: trip.status,
+  };
+}
+
+function serializeOfferBooking(booking) {
+  if (!booking) return null;
+  return {
+    id: booking.id,
+    reference_code: booking.referenceCode,
+    status: booking.status,
+    seats_booked: booking.seatsBooked,
+    seat_numbers: booking.seatNumbers || [],
+    agreed_fare: booking.agreedFare != null ? Number(booking.agreedFare) : null,
+    currency: booking.currency || 'JOD',
+    trip_id: booking.tripId,
+    passenger_id: booking.passengerId,
+  };
+}
+
+function serializeOfferRequest(request) {
+  if (!request) return null;
+  return {
+    id: request.id,
+    origin_city: request.originCity,
+    origin_place: request.originPlace || null,
+    destination_city: request.destinationCity,
+    destination_place: request.destinationPlace || null,
+    origin_time: request.originTime || null,
+    arrival_deadline: request.arrivalDeadline || null,
+    seats_needed: request.seatsNeeded,
+    max_budget: request.maxBudget != null ? Number(request.maxBudget) : null,
+    status: request.status,
+  };
+}
+
+/**
+ * Offer payload with the related data filled in: driver, trip (when the offer
+ * references one) and booking (once the offer materialized into one), plus the
+ * parent ride-request summary. Flat fields from serializeOffer stay for
+ * backward compatibility. Missing relations are lazy-loaded per offer, so
+ * callers can pass preloaded associations to avoid N+1 queries.
+ */
+async function serializeOfferDetailed(offer, { request = null, driver = null, trip = null, booking = null } = {}) {
+  if (!driver && offer.driverId) {
+    driver = await User.findByPk(offer.driverId, { attributes: ['id', 'fullName', 'phone', 'avgRating', 'avatarUrl'] });
+  }
+  if (!trip && offer.tripId) {
+    trip = await Trip.findByPk(offer.tripId);
+  }
+  if (!booking && offer.bookingId) {
+    booking = await Booking.findByPk(offer.bookingId);
+  }
+  if (!request && offer.requestId) {
+    request = await RideRequest.findByPk(offer.requestId);
+  }
+  return {
+    ...serializeOffer(offer),
+    driver: serializeOfferDriver(driver),
+    trip: serializeOfferTrip(trip),
+    booking: serializeOfferBooking(booking),
+    request: serializeOfferRequest(request),
   };
 }
 
@@ -237,8 +329,7 @@ async function createRideRequest(userId, payload) {
   return serializeRideRequest(request);
 }
 
-async function listRequests(user, filters = {}) {
-  await expireStale();
+async function listRequests(user, filters = {}) {  await expireStale();
 
   const { status } = filters;
   const { page, limit, offset } = parsePagination(filters);
@@ -261,7 +352,7 @@ async function listRequests(user, filters = {}) {
   });
 
   return {
-    data: rows.map((r) => serializeRideRequest(r)),
+    data: await Promise.all(rows.map((r) => serializeRideRequest(r))),
     pagination: buildPagination(count, page, limit),
   };
 }
@@ -287,7 +378,7 @@ async function getRequest(user, requestId) {
     throw ApiErrors.forbidden('YOU_CAN_ONLY_VIEW_YOUR_OWN_RIDE_REQUESTS');
   }
 
-  return { ride_request: serializeRideRequest(request, { includeOffers: true }) };
+  return { ride_request: await serializeRideRequest(request, { includeOffers: true }) };
 }
 
 async function updateRideRequest(userId, requestId, payload) {
@@ -356,7 +447,7 @@ async function submitOffer(driverId, requestId, payload) {
   const driver = await User.findByPk(driverId);
   if (!driver) throw ApiErrors.notFound('USER_NOT_FOUND');
   // Moderation gate: suspended/banned drivers cannot submit offers.
-  ensureOperational(driver);
+  await ensureOperational(driver);
 
   const request = await RideRequest.findByPk(requestId);
   if (!request) throw ApiErrors.notFound('RIDE_REQUEST_NOT_FOUND');
@@ -421,7 +512,10 @@ async function submitOffer(driverId, requestId, payload) {
     });
   }
 
-  return serializeOffer(offer);
+  // Driver-facing response carries the full offer context: driver, the
+  // referenced trip (when attached), any materialized booking and the parent
+  // ride-request summary.
+  return serializeOfferDetailed(offer, { request });
 }
 
 async function listOffersForRequest(userId, requestId) {
@@ -445,7 +539,30 @@ async function listOffersForRequest(userId, requestId) {
     throw ApiErrors.forbidden('YOU_CAN_ONLY_VIEW_OFFERS_ON_YOUR_OWN_REQUESTS_OR');
   }
 
-  return { data: (request.offers || []).map(serializeOffer) };
+  // Batch the related data so the offer list comes out fully filled
+  // (driver + trip + booking) without N+1 queries.
+  const tripIds = [...new Set((request.offers || []).map((o) => o.tripId).filter((id) => id != null))];
+  const bookingIds = [...new Set((request.offers || []).map((o) => o.bookingId).filter((id) => id != null))];
+  const [tripsById, bookingsById] = await Promise.all([
+    tripIds.length > 0
+      ? Trip.findAll({ where: { id: { [Op.in]: tripIds } } }).then((rows) => new Map(rows.map((t) => [t.id, t])))
+      : Promise.resolve(new Map()),
+    bookingIds.length > 0
+      ? Booking.findAll({ where: { id: { [Op.in]: bookingIds } } }).then((rows) => new Map(rows.map((b) => [b.id, b])))
+      : Promise.resolve(new Map()),
+  ]);
+
+  return {
+    data: await Promise.all(
+      (request.offers || []).map((o) =>
+        serializeOfferDetailed(o, {
+          request,
+          trip: o.tripId != null ? tripsById.get(o.tripId) || null : null,
+          booking: o.bookingId != null ? bookingsById.get(o.bookingId) || null : null,
+        }),
+      ),
+    ),
+  };
 }
 
 async function listDriverOffers(driverId, filters = {}) {
@@ -482,35 +599,13 @@ async function listDriverOffers(driverId, filters = {}) {
   }
 
   return {
-    data: rows.map((o) => {
-      const offerTrip = o.tripId != null ? tripsById.get(o.tripId) : null;
-      return {
-        ...serializeOffer(o),
-        request: o.rideRequest
-          ? {
-              id: o.rideRequest.id,
-              origin_city: o.rideRequest.originCity,
-              destination_city: o.rideRequest.destinationCity,
-              origin_time: o.rideRequest.originTime,
-              seats_needed: o.rideRequest.seatsNeeded,
-              status: o.rideRequest.status,
-            }
-          : null,
-        trip: offerTrip
-          ? {
-              trip_id: offerTrip.id,
-              origin_city: offerTrip.originCity,
-              destination_city: offerTrip.destinationCity,
-              departure_time: offerTrip.departureTime,
-              fare_per_seat: Number(offerTrip.farePerSeat),
-              currency: offerTrip.currency || 'JOD',
-              total_seats: offerTrip.totalSeats,
-              available_seats: Number(offerTrip.availableSeats),
-              status: offerTrip.status,
-            }
-          : null,
-      };
-    }),
+    data: await Promise.all(rows.map((o) => {
+      const offerTrip = o.tripId != null ? tripsById.get(o.tripId) || null : null;
+      return serializeOfferDetailed(o, {
+        request: o.rideRequest || null,
+        trip: offerTrip,
+      });
+    })),
     pagination: buildPagination(count, page, limit),
   };
 }
@@ -661,7 +756,9 @@ async function decideOffer(passengerId, offerId, action) {
     }
   }
 
-  return serializeOffer(offer);
+  // The decision response carries the full context (driver, trip, booking
+  // once materialized, request) for the passenger's UI.
+  return serializeOfferDetailed(offer);
 }
 
 async function agreeOfferPrice(passengerId, offerId, agreedFare) {
@@ -703,7 +800,7 @@ async function agreeOfferPrice(passengerId, offerId, agreedFare) {
     });
   }
 
-  return serializeOffer(offer);
+  return serializeOfferDetailed(offer);
 }
 
 /**
@@ -851,7 +948,7 @@ async function attachOfferToTrip(driverId, tripId, offerId, payload = {}) {
       status: booking.status,
       payment_status: booking.paymentStatus,
     },
-    offer: serializeOffer(await RequestOffer.findByPk(offer.id)),
+    offer: await serializeOfferDetailed(await RequestOffer.findByPk(offer.id)),
   };
 }
 
@@ -1079,7 +1176,7 @@ async function createDirectAcceptBooking(trip, request, fare, seatsNeeded) {
           route_version: recomputed.routeVersion,
         });
       } catch (_err) {
-        // socket layer offline (e.g. tests) — ignore
+        // socket layer offline (e.g. tests) â€” ignore
       }
     }
   } catch (err) {
@@ -1152,7 +1249,7 @@ async function acceptRideRequest(driverId, requestId, payload = {}) {
   const booking = await createDirectAcceptBooking(trip, request, fare, seatsNeeded);
 
   // Re-read the trip so the response reflects the booking just written
-  // (claimed seats, published→full flip) instead of the pre-booking
+  // (claimed seats, publishedâ†’full flip) instead of the pre-booking
   // snapshot captured in resolveAcceptTrip.
   const acceptedTrip = (await Trip.findByPk(trip.id)) || trip;
 
@@ -1259,9 +1356,10 @@ async function acceptRideRequest(driverId, requestId, payload = {}) {
       status: booking.status,
       payment_status: booking.paymentStatus,
     },
-    offer: serializeOffer(offer),
+    offer: await serializeOfferDetailed(offer),
   };
-}module.exports = {
+}
+module.exports = {
   createRideRequest,
   listRequests,
   getRequest,
@@ -1275,6 +1373,7 @@ async function acceptRideRequest(driverId, requestId, payload = {}) {
   acceptRideRequest,
   getMatches,
   expireStale,
+  serializeOfferDetailed,
 };
-export { createRideRequest, listRequests, getRequest, updateRideRequest, submitOffer, listOffersForRequest, listDriverOffers, decideOffer, agreeOfferPrice, attachOfferToTrip, acceptRideRequest, getMatches, expireStale };
+export { createRideRequest, listRequests, getRequest, updateRideRequest, submitOffer, listOffersForRequest, listDriverOffers, decideOffer, agreeOfferPrice, attachOfferToTrip, acceptRideRequest, getMatches, expireStale, serializeOfferDetailed };
 export default module.exports;
