@@ -1,4 +1,4 @@
-// @ts-nocheck
+﻿// @ts-nocheck
 import { Op } from 'sequelize';
 import { DriverProfile, Vehicle, Rating, Penalty, DriverSubscription } from '../Models';
 import statsService from './statsService';
@@ -9,21 +9,21 @@ import deletionRequestService from './deletionRequestService';
 
 // Arabic month names for the member_since label (spec 010)
 const AR_MONTHS = [
-    'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+    'ÙŠÙ†Ø§ÙŠØ±', 'ÙØ¨Ø±Ø§ÙŠØ±', 'Ù…Ø§Ø±Ø³', 'Ø£Ø¨Ø±ÙŠÙ„', 'Ù…Ø§ÙŠÙˆ', 'ÙŠÙˆÙ†ÙŠÙˆ',
+    'ÙŠÙˆÙ„ÙŠÙˆ', 'Ø£ØºØ³Ø·Ø³', 'Ø³Ø¨ØªÙ…Ø¨Ø±', 'Ø£ÙƒØªÙˆØ¨Ø±', 'Ù†ÙˆÙÙ…Ø¨Ø±', 'Ø¯ÙŠØ³Ù…Ø¨Ø±',
 ];
 
-// Static ordered navigation menu for the main profile screen (source doc §3.1)
+// Static ordered navigation menu for the main profile screen (source doc Â§3.1)
 const MENU_ITEMS = [
-    { key: 'personal_data', label: 'البيانات الشخصية', icon: 'user' },
-    { key: 'subscriptions', label: 'الباقات', icon: 'crown' },
-    { key: 'ratings', label: 'التقييمات والشارات', icon: 'star' },
-    { key: 'settings', label: 'الإعدادات والأمان', icon: 'settings' },
-    { key: 'support', label: 'الدعم الفني', icon: 'headset' },
-    { key: 'account_status', label: 'حالة الحساب', icon: 'shield' },
-    { key: 'terms', label: 'الشروط وسياسة الخصوصية', icon: 'file-text' },
-    { key: 'about', label: 'عن تطبيق مسار', icon: 'info' },
-    { key: 'delete_account', label: 'حذف الحساب', icon: 'trash' },
+    { key: 'personal_data', label: 'Ø§Ù„Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„Ø´Ø®ØµÙŠØ©', icon: 'user' },
+    { key: 'subscriptions', label: 'Ø§Ù„Ø¨Ø§Ù‚Ø§Øª', icon: 'crown' },
+    { key: 'ratings', label: 'Ø§Ù„ØªÙ‚ÙŠÙŠÙ…Ø§Øª ÙˆØ§Ù„Ø´Ø§Ø±Ø§Øª', icon: 'star' },
+    { key: 'settings', label: 'Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª ÙˆØ§Ù„Ø£Ù…Ø§Ù†', icon: 'settings' },
+    { key: 'support', label: 'Ø§Ù„Ø¯Ø¹Ù… Ø§Ù„ÙÙ†ÙŠ', icon: 'headset' },
+    { key: 'account_status', label: 'Ø­Ø§Ù„Ø© Ø§Ù„Ø­Ø³Ø§Ø¨', icon: 'shield' },
+    { key: 'terms', label: 'Ø§Ù„Ø´Ø±ÙˆØ· ÙˆØ³ÙŠØ§Ø³Ø© Ø§Ù„Ø®ØµÙˆØµÙŠØ©', icon: 'file-text' },
+    { key: 'about', label: 'Ø¹Ù† ØªØ·Ø¨ÙŠÙ‚ Ù…Ø³Ø§Ø±', icon: 'info' },
+    { key: 'delete_account', label: 'Ø­Ø°Ù Ø§Ù„Ø­Ø³Ø§Ø¨', icon: 'trash' },
 ];
 
 function formatMemberSince(date) {
@@ -49,11 +49,11 @@ async function computePunctualityRate(rateeId) {
 function deriveBadges({ stats, punctualityRate, totalRatings, vehicle }) {
     const badges = [];
     const avg = Number(stats.avg_rating || 0);
-    if (avg >= 4.5 && (stats.completed_trips || 0) >= 10) badges.push('سائق محترف');
-    if (punctualityRate >= 90 && totalRatings >= 5) badges.push('ملتزم بالمواعيد');
-    if ((stats.no_show_rate || 0) < 5) badges.push('قيادة آمنة');
-    if (avg >= 4.8) badges.push('تعامل ممتاز');
-    if (vehicle && vehicle.isVerified === true) badges.push('مركبة نظيفة');
+    if (avg >= 4.5 && (stats.completed_trips || 0) >= 10) badges.push('Ø³Ø§Ø¦Ù‚ Ù…Ø­ØªØ±Ù');
+    if (punctualityRate >= 90 && totalRatings >= 5) badges.push('Ù…Ù„ØªØ²Ù… Ø¨Ø§Ù„Ù…ÙˆØ§Ø¹ÙŠØ¯');
+    if ((stats.no_show_rate || 0) < 5) badges.push('Ù‚ÙŠØ§Ø¯Ø© Ø¢Ù…Ù†Ø©');
+    if (avg >= 4.8) badges.push('ØªØ¹Ø§Ù…Ù„ Ù…Ù…ØªØ§Ø²');
+    if (vehicle && vehicle.isVerified === true) badges.push('Ù…Ø±ÙƒØ¨Ø© Ù†Ø¸ÙŠÙØ©');
     return badges;
 }
 
@@ -72,7 +72,7 @@ function serializeVehicle(vehicle) {
     };
 }
 
-/** Subscription card for GET /api/driver/profile/full (contracts §1). */
+/** Subscription card for GET /api/driver/profile/full (contracts Â§1). */
 function buildSubscriptionCard(subscription) {
     if (!subscription) return null;
     const plain = subscription instanceof DriverSubscription
@@ -99,10 +99,10 @@ function buildSubscriptionCard(subscription) {
     };
 }
 
-/** Aggregated payload powering GET /api/driver/profile/full (contracts §1). */
+/** Aggregated payload powering GET /api/driver/profile/full (contracts Â§1). */
 async function getFullProfile(driverId) {
     const user = await loadDriverUser(driverId);
-    ensureReadable(user);
+    await ensureReadable(user);
 
     const [driverProfile, vehicle, lifetime] = await Promise.all([
         DriverProfile.findOne({ where: { driverId } }),
@@ -166,7 +166,7 @@ async function getFullProfile(driverId) {
 /** Account standing overview powering GET /api/driver/account-status. */
 async function getAccountStatus(driverId) {
     const user = await loadDriverUser(driverId);
-    ensureReadable(user);
+    await ensureReadable(user);
 
     const now = new Date();
     const activePenalties = await Penalty.findAll({

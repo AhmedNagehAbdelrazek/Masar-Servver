@@ -1,4 +1,4 @@
-// @ts-nocheck
+﻿// @ts-nocheck
 import { Op } from 'sequelize';
 import { User, DriverProfile, Vehicle } from '../Models';
 import ApiError from '../utils/ApiError';
@@ -25,8 +25,8 @@ const LOCKED_WHEN_VERIFIED = [
 ];
 
 function genderLabel(gender) {
-    if (gender === 'male') return 'ذكر';
-    if (gender === 'female') return 'أنثى';
+    if (gender === 'male') return 'Ø°ÙƒØ±';
+    if (gender === 'female') return 'Ø£Ù†Ø«Ù‰';
     return null;
 }
 
@@ -66,7 +66,7 @@ function serializeVehicle(vehicle) {
 
 async function buildPersonalDataView(userId) {
     const user = await loadDriverUser(userId);
-    ensureReadable(user);
+    await ensureReadable(user);
 
     const [driverProfile, vehicle] = await Promise.all([
         DriverProfile.findOne({ where: { driverId: userId } }),
@@ -145,7 +145,7 @@ async function updatePersonalData(userId, payload) {
     await assertUniqueness(userId, payload);
 
     const user = await loadDriverUser(userId);
-    ensureOperational(user);
+    await ensureOperational(user);
 
     const canEditIdentity = canEdit(user.verificationStatus);
     if (!canEditIdentity) {
@@ -183,7 +183,7 @@ async function updatePersonalData(userId, payload) {
             userAttrs.avatarRejectionReason = null;
             avatarSubmitted = true;
         } else if (nextAvatar === user.avatarUrl) {
-            // Same image as the current one — nothing to review.
+            // Same image as the current one â€” nothing to review.
         } else {
             userAttrs.pendingAvatarUrl = nextAvatar;
             userAttrs.avatarStatus = 'pending';
@@ -263,10 +263,10 @@ async function updatePersonalData(userId, payload) {
         requires_verification: requiresVerification,
         avatar_submitted_for_review: avatarSubmitted,
         message: requiresVerification
-            ? 'تم تحديث بياناتك وإرسالها للمراجعة'
+            ? 'ØªÙ… ØªØ­Ø¯ÙŠØ« Ø¨ÙŠØ§Ù†Ø§ØªÙƒ ÙˆØ¥Ø±Ø³Ø§Ù„Ù‡Ø§ Ù„Ù„Ù…Ø±Ø§Ø¬Ø¹Ø©'
             : avatarSubmitted
-                ? 'تم استلام صورتك الشخصية وهي بانتظار مراجعة الإدارة'
-                : 'تم تحديث البيانات بنجاح',
+                ? 'ØªÙ… Ø§Ø³ØªÙ„Ø§Ù… ØµÙˆØ±ØªÙƒ Ø§Ù„Ø´Ø®ØµÙŠØ© ÙˆÙ‡ÙŠ Ø¨Ø§Ù†ØªØ¸Ø§Ø± Ù…Ø±Ø§Ø¬Ø¹Ø© Ø§Ù„Ø¥Ø¯Ø§Ø±Ø©'
+                : 'ØªÙ… ØªØ­Ø¯ÙŠØ« Ø§Ù„Ø¨ÙŠØ§Ù†Ø§Øª Ø¨Ù†Ø¬Ø§Ø­',
     };
 }
 

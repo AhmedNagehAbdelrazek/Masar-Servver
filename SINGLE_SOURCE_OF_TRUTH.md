@@ -471,7 +471,7 @@ All under `/api` (`main-server/Routes/index.ts`):
 | Mount | Router | Area |
 |---|---|---|
 | `/api/healthz`, `/api/health` | health / realtimeHealth | Liveness & realtime metrics |
-| `/api/auth` | authRoutes | Register, login (identifier = phone **or email**; `role` accepts `passenger|driver|admin|support|moderator` — the expected role must match the account role), OTP, tokens, change-password |
+| `/api/auth` | authRoutes | Register, login (identifier = phone **or email**; `role` accepts `passenger|driver|admin|support|moderator` — the expected role must match the account role), OTP, tokens, change-password. Blocked accounts (suspended/banned) get the **specific stop message** at login and on every gated action: the reason the admin wrote on the penalty (+ details) and the lift date for timed suspensions (`utils/userAccess.blockedAccountError`) |
 | `/api/upload` | uploadRoutes | Image upload (provider abstraction) |
 | `/api/trips` | tripRoutes + seatLockRoutes | Trips, stops, attributes, seat locking, search/options/start/cancel + route view, stops replace, pickup status. Listing filters: driver my-trips + passenger search + passenger bookings accept `today=true` (Jordan calendar day, recurrence-aware) and driver my-trips / passenger bookings accept `requested=true` (trips/bookings materialized from accepted ride requests) |
 | `/api/maps` | mapsRoutes | Route preview, reverse-geocode (spec 013) |
@@ -479,12 +479,12 @@ All under `/api` (`main-server/Routes/index.ts`):
 | `/api/driver` | driverRoutes + driverVerificationRoutes | Driver profile/full, personal-data, ratings, notification-settings, account-status, delete-account, verification submit |
 | `/api/plans` | planRoutes | Plan catalog |
 | `/api/payment-methods` | paymentMethodRoutes | Admin-guarded payment methods |
-| `/api/subscriptions` | subscriptionRoutes | Driver subscriptions (trial, pay, queue, history) |
+| `/api/subscriptions` | subscriptionRoutes | Driver subscriptions (trial, pay, queue, history). `GET /subscriptions` + `/current` carry the full plan snapshot (`percentage_cut`, `cost`, `period_days`, `is_free`) + `balance` (money left); admin `pending`/`drivers/:id` rows carry `percentage_cut` + `plan.id` too |
 | `/api/admin` | adminSubscriptionRoutes + adminModerationRoutes + sosRoutes + adminTripRoutes + adminManagerRoutes | Subscription approvals, users/trips moderation, penalties, SOS, read-only trip routes/paths. **Managers** (`support`/`moderator` staff with per-resource permission matrices stored in `users.permissions`): `GET /admin/managers/matrix`, `GET/POST /admin/managers`, `PUT /admin/managers/:id`, `POST /admin/managers/:id/password`, `DELETE /admin/managers/:id` — super-admin only. **Permission guard** (`middlewares/permissionGuard.ts`): role `admin` bypasses; staff roles need `${resource}:${action}` in their matrix (default action: GET→read, else update) |
 | `/api/admin/verification` | adminVerificationRoutes | Verification queue approve/reject |
 | `/api/admin/dashboard` | adminDashboardRoutes | Dashboard endpoints (incl. per-driver dossier tabs: trips/evaluations/complaints/account-log/car/documents). **Driver avatar review**: dossier header carries `avatar_url`/`avatar_status`/`pending_avatar_url`; `POST …/drivers/:id/avatar/approve` promotes the pending upload into `avatar_url`, `POST …/avatar/reject {reason}` clears it and records the reason, `POST …/drivers/:id/avatar {avatar_url}` (admin dossier change) parks it as pending, `DELETE …/drivers/:id/avatar` removes it immediately (driver avatar uploads from `PUT /driver/personal-data` sit in `users.pending_avatar_url` + `avatar_status=pending` until decided — like the document flow; migration 041) |
 | `/api/bookings` | bookingRoutes | Passenger bookings (multi-seat, cancel, driver-profile reveal) + pickup edit, booking route view, ride start/end confirmation (passenger **or** trip driver) |
-| `/api/ride-requests` | rideRequestRoutes | Ride-request board + matches |
+| `/api/ride-requests` | rideRequestRoutes | Ride-request board + matches. Offer payloads (submit/list/decide/price/driver offers) are **fully filled**: flat fields + `driver` (masked phone, rating, avatar), `trip` summary (when attached), `booking` (once materialized: reference/status/seats) and the parent `request` summary (`RequestOffer.belongsTo Booking as 'booking'`) |
 | `/api/offers` | offersRoutes | Request offers + attach |
 | `/api/support-tickets` | supportTicketRoutes | Tickets + messages (staff can filter by `user_id`; REST replies broadcast `chat:receive`; status changes notify the owner + emit `admin:ticket_*`) |
 | `/api/favorites` | favoriteRoutes | Favorite drivers/routes |

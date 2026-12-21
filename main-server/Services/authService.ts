@@ -10,6 +10,7 @@ import { validatePhone } from '../utils/phoneValidator';
 import { TEST_PHONES, SUBSCRIPTION_STATUS, FREE_OFFER_TYPE, VERIFICATION_STATUS } from '../config/constants';
 import * as balanceService from './balanceService';
 import * as auditService from './auditService';
+import { blockedAccountError } from '../utils/userAccess';
 
 const JWT_SECRET: string = process.env.JWT_SECRET || 'dev-secret-change-in-production';
 const JWT_EXPIRY: string = process.env.JWT_EXPIRY || '24h';
@@ -395,11 +396,11 @@ export async function login(phone: string, password: string, expectedRole: strin
     throw ApiErrors.unauthorized(isEmail ? 'INVALID_EMAIL_OR_PASSWORD' : 'INVALID_PHONE_OR_PASSWORD');
   }
 
-  if (user.status === 'banned') {
-    throw ApiErrors.forbidden('ACCOUNT_HAS_BEEN_BANNED');
-  }
-  if (user.status === 'suspended') {
-    throw ApiErrors.forbidden('ACCOUNT_HAS_BEEN_SUSPENDED');
+  if (user.status === 'banned' || user.status === 'suspended') {
+    // Specific message: carries the reason the admin wrote (and the lift
+    // date for timed suspensions).
+    const blockError = await blockedAccountError(user as unknown as { id: string; status: string });
+    if (blockError) throw blockError;
   }
 
   const isMatch: boolean = await bcrypt.compare(password, user.passwordHash);

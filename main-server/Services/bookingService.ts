@@ -1,4 +1,4 @@
-// @ts-nocheck
+﻿// @ts-nocheck
 import { Op } from 'sequelize';
 import { Booking, Trip, User, TripSeat, TripStop, TripAttribute, Rating, Vehicle, DriverProfile, RequestOffer, RideRequest, sequelize } from '../Models';
 import { ApiErrors } from '../utils/ApiError';
@@ -192,7 +192,7 @@ function serializeDetail(booking) {
 
 /**
  * List bookings on the driver's own trips (contract D3). Bookings from other
- * drivers' trips are filtered silently — never returned.
+ * drivers' trips are filtered silently â€” never returned.
  */
 async function listForDriver(driverId, filters = {}) {
   const { status, date_from, date_to } = filters;
@@ -290,7 +290,7 @@ async function createBooking(passengerId, payload) {
     pickup,
     dropoff,
   } = payload;
-  // Raw pickup/dropoff inputs — may be UUID string or object {name, lat, lng}
+  // Raw pickup/dropoff inputs â€” may be UUID string or object {name, lat, lng}
   const rawPickupInput = pickup_point ?? pick_up_point ?? pickup ?? payload.pickup ?? payload.pickup_point ?? null;
   const rawDropoffInput = drop_off_point ?? dropoff_point ?? dropoff ?? payload.dropoff ?? payload.dropoff_point ?? payload.dropOffPoint ?? null;
 
@@ -301,7 +301,7 @@ async function createBooking(passengerId, payload) {
   }
 
   // Unified seat selection: `seat_numbers` is a mandatory list with
-  // 1..N seats. Each seat must be a locked seat held by this passenger —
+  // 1..N seats. Each seat must be a locked seat held by this passenger â€”
   // otherwise the booking only decrements the counter and the seat rows
   // never change state.
   if (payload.seat_number !== undefined && payload.seat_number !== null) {
@@ -589,7 +589,7 @@ async function createBooking(passengerId, payload) {
     occurredAt: booking.createdAt || booking.createdat || new Date(),
   });
 
-  // Consume the seat locks now that the seats are booked — otherwise they
+  // Consume the seat locks now that the seats are booked â€” otherwise they
   // linger until TTL expiry and the seats keep showing as locked.
   if (hasLockedSeats) {
     for (const n of lockedSeats) {
@@ -620,7 +620,7 @@ async function createBooking(passengerId, payload) {
     realtimeService.emitToUser(passengerId, 'home:invalidate', { trip_id });
     realtimeService.emitToUser(trip.driverId, 'home:invalidate', { trip_id });
   } catch (_err) {
-    // socket layer offline (e.g. tests) — ignore
+    // socket layer offline (e.g. tests) â€” ignore
   }
 
   const routeLabel = `${trip.originCity} - ${trip.destinationCity}`;
@@ -649,7 +649,7 @@ async function createBooking(passengerId, payload) {
       try {
         realtimeService.emitToRoom(`trip:${trip_id}`, 'tracking:route_updated', { route_version: recomputed.routeVersion });
       } catch (_err) {
-        // socket layer offline (e.g. tests) — ignore
+        // socket layer offline (e.g. tests) â€” ignore
       }
     }
   } catch (err) {
@@ -779,9 +779,9 @@ async function syncBookingsWithTripStatus(passengerId) {
 /**
  * Passenger bookings list (GET /bookings).
  * Filters: `status`, `trip_id`, plus spec 013 fixes:
- * - `today=true` — only bookings whose trip runs on the Jordan calendar day
+ * - `today=true` â€” only bookings whose trip runs on the Jordan calendar day
  *   (recurrence-aware, same definition as the driver my-trips filter);
- * - `requested=true` — only bookings created from this passenger's accepted
+ * - `requested=true` â€” only bookings created from this passenger's accepted
  *   ride-request offers (the offer row is the request->booking link).
  * Both narrow the trip side BEFORE pagination so counts stay correct.
  */
@@ -1041,7 +1041,7 @@ async function cancelBooking(passengerId, bookingId) {
     route: `${booking.trip.originCity} - ${booking.trip.destinationCity}`,
   });
 
-  // spec 013 (O2): after departure only the pickup is skipped — no re-routing.
+  // spec 013 (O2): after departure only the pickup is skipped â€” no re-routing.
   // Before departure, recompute best-effort and tell the driver + room.
   if ([TRIP_STATUS.IN_PROGRESS, TRIP_STATUS.ONGOING].includes(booking.trip.status)) {
     try {
@@ -1056,7 +1056,7 @@ async function cancelBooking(passengerId, bookingId) {
         try {
           realtimeService.emitToRoom(`trip:${booking.tripId}`, 'tracking:route_updated', { route_version: recomputed.routeVersion });
         } catch (_err) {
-          // socket layer offline (e.g. tests) — ignore
+          // socket layer offline (e.g. tests) â€” ignore
         }
       }
     } catch (err) {
@@ -1077,7 +1077,7 @@ async function cancelBooking(passengerId, bookingId) {
 /**
  * Ride-start confirmation. The booking's passenger confirms they boarded;
  * the trip's driver may also confirm it for them (e.g. the passenger forgot
- * to tap, or has no connection — the driver's pickup flow stays unblocked).
+ * to tap, or has no connection â€” the driver's pickup flow stays unblocked).
  */
 async function startRide(actorId, bookingId) {
   const booking = await Booking.findByPk(bookingId, {
@@ -1090,9 +1090,9 @@ async function startRide(actorId, bookingId) {
     throw ApiErrors.forbidden('YOU_CAN_ONLY_CONFIRM_YOUR_OWN_RIDE');
   }
   const actorRole = isPassenger ? 'passenger' : 'driver';
-  // Moderation gate applies to the driver side only — passengers keep their
+  // Moderation gate applies to the driver side only â€” passengers keep their
   // own confirmation path even when the driver's account is stopped.
-  if (actorRole === 'driver') ensureOperational(await loadDriverUser(actorId));
+  if (actorRole === 'driver') await ensureOperational(await loadDriverUser(actorId));
   if (booking.status === BOOKING_STATUS.CANCELLED || booking.status === BOOKING_STATUS.NO_SHOW) {
     throw ApiErrors.custom('RIDE_IS_NOT_ACTIVE', 409, 'RIDE_IS_NOT_ACTIVE');
   }
@@ -1149,7 +1149,7 @@ async function startRide(actorId, bookingId) {
 
 /**
  * Ride-end confirmation ("passenger finished the ride"). The booking's
- * passenger confirms they left the vehicle — and the trip's driver can send
+ * passenger confirms they left the vehicle â€” and the trip's driver can send
  * the same confirmation for them: it completes the booking from the
  * passenger's side, unlocks passenger ratings and closes the post-trip
  * "awaiting end" state even when the passenger never tapped the button.
@@ -1165,9 +1165,9 @@ async function endRide(actorId, bookingId) {
     throw ApiErrors.forbidden('YOU_CAN_ONLY_CONFIRM_YOUR_OWN_RIDE');
   }
   const actorRole = isPassenger ? 'passenger' : 'driver';
-  // Moderation gate applies to the driver side only — passengers keep their
+  // Moderation gate applies to the driver side only â€” passengers keep their
   // own confirmation path even when the driver's account is stopped.
-  if (actorRole === 'driver') ensureOperational(await loadDriverUser(actorId));
+  if (actorRole === 'driver') await ensureOperational(await loadDriverUser(actorId));
   const tripStatus = booking.trip ? booking.trip.status : null;
   if ([TRIP_STATUS.CANCELLED, TRIP_STATUS.ABANDONED].includes(tripStatus)) {
     throw ApiErrors.custom('TRIP_IS_NO_LONGER_ACTIVE', 409, 'TRIP_IS_NO_LONGER_ACTIVE');
@@ -1261,7 +1261,7 @@ function emitRideStatus(booking, state, confirmedBy = 'passenger') {
   try {
     realtimeService.emitToRoom(`trip:${booking.tripId}`, 'tracking:ride_status', payload);
   } catch (_err) {
-    // socket layer offline (e.g. tests) — ignore
+    // socket layer offline (e.g. tests) â€” ignore
   }
   if (state === 'started' || state === 'ended') {
     try {
@@ -1322,7 +1322,7 @@ async function editPickup(passengerId, bookingId, input) {
       try {
         realtimeService.emitToRoom(`trip:${booking.tripId}`, 'tracking:route_updated', { route_version: out.routeVersion });
       } catch (_err) {
-        // socket layer offline (e.g. tests) — ignore
+        // socket layer offline (e.g. tests) â€” ignore
       }
     }
   } catch (err) {

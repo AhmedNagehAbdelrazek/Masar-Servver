@@ -1,6 +1,7 @@
-import { User } from '../Models';
+import { Op } from 'sequelize';
+import { Penalty, User } from '../Models';
 import { ApiErrors } from './ApiError';
-import { USER_STATUS } from '../config/constants';
+import { USER_STATUS, PENALTY_TYPES } from '../config/constants';
 
 export interface UserLike {
   id?: string;
@@ -19,19 +20,72 @@ export async function loadDriverUser(userId: string): Promise<UserLike> {
   return user;
 }
 
-export function ensureReadable(user: UserLike): void {
-  if (user.status === USER_STATUS.BANNED) {
-    throw ApiErrors.forbidden('ACCOUNT_IS_BANNED');
-  }
+/**
+ * The active (running) suspension or ban penalty for a user, if any. The
+ * admin's written reason/details live on this row and are surfaced in the
+ * block messages below.
+ */
+async function activeStopPenalty(userId: string) {
+  return Penalty.findOne({
+    where: {
+      userId,
+      type: { [Op.in]: [PENALTY_TYPES.SUSPENSION, PENALTY_TYPES.BAN] },
+      startsAt: { [Op.lte]: new Date() },
+      [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: new Date() } }],
+    },
+    order: [['startsAt', 'DESC']],
+  });
 }
 
-export function ensureOperational(user: UserLike): void {
+/**
+ * The error a blocked (suspended/banned) account should receive, WITH the
+ * reason the admin wrote (penalty reason + optional details) and, for timed
+ * suspensions, the lift date. Returns null when the account is operational.
+ */
+export async function blockedAccountError(user: UserLike) {
+  if (user.status !== USER_STATUS.BANNED && user.status !== USER_STATUS.SUSPENDED) {
+    return null;
+  }
+
+  const penalty = user.id ? await activeStopPenalty(user.id) : null;
+  const reasonText = penalty
+    ? [
+      penalty.reason,
+      penalty.details && penalty.details !== penalty.reason ? penalty.details : null,
+    ].filter(Boolean).join(' — ')
+    : null;
+
   if (user.status === USER_STATUS.BANNED) {
-    throw ApiErrors.forbidden('ACCOUNT_IS_BANNED');
+    return ApiErrors.forbidden(
+      reasonText ? 'ACCOUNT_IS_BANNED_WITH_REASON' : 'ACCOUNT_IS_BANNED',
+      null,
+      { reason: reasonText || '' },
+    );
   }
-  if (user.status === USER_STATUS.SUSPENDED) {
-    throw ApiErrors.forbidden('SUSPENDED_ACCOUNTS_CANNOT_PERFORM_THIS_ACTION');
+
+  const until = penalty && penalty.endsAt ? new Date(penalty.endsAt).toISOString() : null;
+  if (until) {
+    return ApiErrors.forbidden(
+      'ACCOUNT_IS_SUSPENDED_WITH_REASON_UNTIL',
+      null,
+      { reason: reasonText || '', until },
+    );
   }
+  return ApiErrors.forbidden(
+    reasonText ? 'ACCOUNT_IS_SUSPENDED_WITH_REASON' : 'SUSPENDED_ACCOUNTS_CANNOT_PERFORM_THIS_ACTION',
+    null,
+    { reason: reasonText || '' },
+  );
+}
+
+export async function ensureReadable(user: UserLike): Promise<void> {
+  const error = await blockedAccountError(user);
+  if (error) throw error;
+}
+
+export async function ensureOperational(user: UserLike): Promise<void> {
+  const error = await blockedAccountError(user);
+  if (error) throw error;
 }
 
 /**
@@ -42,26 +96,20 @@ export function ensureOperational(user: UserLike): void {
  */
 export async function loadOperationalUser(userId: string): Promise<UserLike> {
   const user = await loadDriverUser(userId);
-  ensureOperational(user);
+  await ensureOperational(user);
   return user;
 }
 
-const userAccess = { loadDriverUser, ensureReadable, ensureOperational, loadOperationalUser };
+const userAccess = { loadDriverUser, ensureReadable, ensureOperational, loadOperationalUser, blockedAccountError };
 export default userAccess;
 
 // CommonJS interop
 // @ts-ignore
 if (typeof module !== 'undefined' && module.exports) {
   // @ts-ignore
-  module.exports = { loadDriverUser, ensureReadable, ensureOperational, loadOperationalUser };
+  module.exports = { loadDriverUser, ensureReadable, ensureOperational, loadOperationalUser, blockedAccountError };
   // @ts-ignore
   module.exports.loadDriverUser = loadDriverUser;
-  // @ts-ignore
-  module.exports.ensureReadable = ensureReadable;
-  // @ts-ignore
-  module.exports.ensureOperational = ensureOperational;
-  // @ts-ignore
-  module.exports.loadOperationalUser = loadOperationalUser;
   // @ts-ignore
   module.exports.default = userAccess;
 }

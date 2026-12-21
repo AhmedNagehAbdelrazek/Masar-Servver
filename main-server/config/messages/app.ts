@@ -63,6 +63,11 @@ export const APP_MESSAGES = {
   ACCOUNT_IS_BANNED: { en: 'Account is banned', ar: 'الحساب محظور' },
   ACCOUNT_HAS_BEEN_BANNED: { en: 'Account has been banned', ar: 'تم حظر الحساب' },
   ACCOUNT_HAS_BEEN_SUSPENDED: { en: 'Account has been suspended', ar: 'تم تعليق الحساب' },
+  // Specific block messages: carry the reason the admin wrote on the penalty
+  // (and the lift date for timed suspensions).
+  ACCOUNT_IS_BANNED_WITH_REASON: { en: 'Your account has been permanently banned. Reason: {reason}', ar: 'تم حظر حسابك نهائيًا. السبب: {reason}' },
+  ACCOUNT_IS_SUSPENDED_WITH_REASON: { en: 'Your account is temporarily suspended. Reason: {reason}', ar: 'تم إيقاف حسابك مؤقتًا. السبب: {reason}' },
+  ACCOUNT_IS_SUSPENDED_WITH_REASON_UNTIL: { en: 'Your account is temporarily suspended until {until}. Reason: {reason}', ar: 'تم إيقاف حسابك مؤقتًا حتى {until}. السبب: {reason}' },
   ACCOUNT_IS_NOT_ACTIVE: { en: 'Account is not active', ar: 'الحساب غير نشط' },
   ACCOUNT_IS_SUSPENDED_YOU_CANNOT_BOOK_TRIPS: { en: 'Account is suspended. You cannot book trips.', ar: 'الحساب معلق. لا يمكنك حجز الرحلات.' },
   ACCOUNT_MUST_BE_VERIFIED_AND_ACTIVE_TO_ACCESS_THIS_RESOURCE: { en: 'Account must be verified and active to access this resource.', ar: 'يجب أن يكون الحساب موثقاً وفعالاً للوصول إلى هذا المورد.' },

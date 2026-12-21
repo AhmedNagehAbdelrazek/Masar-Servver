@@ -158,7 +158,10 @@ describe('temp-stopped driver (suspension penalty) — publish gate', () => {
       .set('Authorization', `Bearer ${driverToken}`)
       .send(tripPayload());
     expect(res.status).toBe(403);
-    expect(res.body.message).toMatch(/Suspended accounts cannot perform this action/i);
+    // The stop message now carries the reason the admin wrote (and the lift
+    // date for timed suspensions) instead of the old generic text.
+    expect(res.body.message).toMatch(/temporarily suspended/i);
+    expect(res.body.message).toMatch(/Reason:/i);
   });
 
   it('the temp stop cancels the driver\u2019s published trip (inventory block)', async () => {

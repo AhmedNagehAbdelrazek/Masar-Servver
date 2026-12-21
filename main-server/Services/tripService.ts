@@ -1,4 +1,4 @@
-// @ts-nocheck
+﻿// @ts-nocheck
 import { Op } from 'sequelize';
 import { ApiErrors } from '../utils/ApiError';
 import { ensureOperational, loadOperationalUser } from '../utils/userAccess';
@@ -32,7 +32,7 @@ import { matchTrip } from '../utils/tripSearchMatcher';
 import { Trip, TripSeat, TripStop, TripAttribute, Vehicle, User, Booking, DriverSubscription, SubscriptionPlan, Penalty, RequestOffer } from '../Models';
 
 function rideRouteLabel(trip) {
-  return `${trip.originCity} → ${trip.destinationCity}`;
+  return `${trip.originCity} â†’ ${trip.destinationCity}`;
 }
 
 function rideInfoForBooking(booking, tripStatus = null) {
@@ -60,7 +60,7 @@ function rideInfoForBooking(booking, tripStatus = null) {
   };
 }
 
-/** Ask passengers who have not self-confirmed boarding to tap “start ride”. */
+/** Ask passengers who have not self-confirmed boarding to tap â€œstart rideâ€. */
 async function promptPassengersToStartRide(trip) {
   const bookings = await Booking.findAll({
     where: { tripId: trip.id, status: BOOKING_STATUS.CONFIRMED },
@@ -88,7 +88,7 @@ async function promptPassengersToStartRide(trip) {
   return sent;
 }
 
-/** Ask a boarded passenger who has not self-confirmed the end to tap “end ride”. */
+/** Ask a boarded passenger who has not self-confirmed the end to tap â€œend rideâ€. */
 async function promptPassengerToEndRide(booking, trip) {
   if (!booking.passenger || !booking.passengerStartedAt || booking.passengerEndedAt) return false;
   try {
@@ -313,7 +313,7 @@ async function assertFreeTripsAvailable(driverId) {
     }],
   });
 
-  // No active subscription — nothing to block here.
+  // No active subscription â€” nothing to block here.
   if (!subscription) return;
 
   // Use the snapshot from the subscription, not the current plan.
@@ -385,7 +385,7 @@ function windowsOverlap(aStart, aEnd, bStart, bEnd) {
 }
 
 function dateOnly(d) {
-  // Jordan calendar day (midnight Asia/Amman) — never server-local.
+  // Jordan calendar day (midnight Asia/Amman) â€” never server-local.
   return jordanDateOnly(d);
 }
 
@@ -492,7 +492,7 @@ const createTrip = async (driverId, data) => {
   // Moderation gate: a suspended/banned driver cannot publish trips
   // (client report: a temp-stopped driver could still publish). Read
   // access stays available via ensureReadable-style endpoints.
-  ensureOperational(driver);
+  await ensureOperational(driver);
 
   // Fetch driver's vehicle (each driver has exactly one vehicle)
   const vehicle = await Vehicle.findOne({ where: { driverId } });
@@ -650,7 +650,7 @@ const createTrip = async (driverId, data) => {
     await TripStop.bulkCreate(stopRecords);
   }
 
-  // spec 013: best-effort route compute — failure marks route_status=failed and
+  // spec 013: best-effort route compute â€” failure marks route_status=failed and
   // never blocks publish (O8). computeTripRoute never throws for provider errors.
   try {
     await routeService.computeTripRoute(trip.id);
@@ -1103,9 +1103,9 @@ const getTripSeats = async (tripId) => {
  * current lifecycle `status` included.
  *
  * Filters (spec 013 fixes):
- * - `today=true` — only trips running on the Jordan calendar day (one-off
+ * - `today=true` â€” only trips running on the Jordan calendar day (one-off
  *   departures inside today's window, or a recurring series active today).
- * - `requested=true` — only trips that materialized from accepted ride
+ * - `requested=true` â€” only trips that materialized from accepted ride
  *   requests (at least one accepted offer with a booking on the trip).
  */
 const getDriverTrips = async (driverId : string, status : string | null, filters : Record<string, unknown> = {} ) => {
@@ -1197,7 +1197,7 @@ const getDriverTrips = async (driverId : string, status : string | null, filters
 /**
  * Helper to build a Trip query for a specific date/direction.
  * Includes driver details (name, rating, avatar) + vehicle.
- * NOTE: `targetDate` is the START of the range (inclusive) — the search
+ * NOTE: `targetDate` is the START of the range (inclusive) â€” the search
  * returns trips on that date AND all future ones, not just that single day.
  * Pass `dayOnly: true` to restrict results to that single Jordan day
  * (used by the "today trips" filter).
@@ -1389,10 +1389,10 @@ async function fetchTripsForDate({ targetDate, dayOnly, originCity, destinationC
   const byDepartureAsc = (a, b) =>
     new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime();
 
-  // Time-window semantics (Jordan wall-clock; `date` — or today when omitted
-  // — anchors the day):
-  // - from only: departures at/after <anchor day @ from> — the searched date
-  //   and everything after it — nearest future first.
+  // Time-window semantics (Jordan wall-clock; `date` â€” or today when omitted
+  // â€” anchors the day):
+  // - from only: departures at/after <anchor day @ from> â€” the searched date
+  //   and everything after it â€” nearest future first.
   // - to only: departures between NOW and <anchor day @ to>.
   // - both: departures whose time-of-day falls in [from, to] across the whole
   //   range, closest to `from` at the top.
@@ -1419,7 +1419,7 @@ async function fetchTripsForDate({ targetDate, dayOnly, originCity, destinationC
 
   // Defensive: also filter out any trips that are effectively in the past
   // (in case of DB clock drift). Recurring trips are kept only if they start
-  // on/after the searched date or run on its weekday — same rule as the query.
+  // on/after the searched date or run on its weekday â€” same rule as the query.
   // `dayOnly` ("today" filter) additionally caps recurring series at the end
   // of the searched day (a series starting tomorrow is not a today trip).
   matched = matched.filter(({ trip }) => {
@@ -1661,7 +1661,7 @@ const startTrip = async (driverId, tripId) => {
     throw ApiErrors.custom('TRIP_CANNOT_BE_STARTED_FROM_ITS_CURRENT_STATUS', 422, 'INVALID_TRIP_STATUS');
   }
 
-  // US2: departure window — reject starting more than 1 hour before departure.
+  // US2: departure window â€” reject starting more than 1 hour before departure.
   const now = Date.now();
   const START_WINDOW_MS = 60 * 60 * 1000;
   if (trip.departureTime.getTime() - now > START_WINDOW_MS) {
@@ -1756,7 +1756,7 @@ const startTrip = async (driverId, tripId) => {
  */
 const abandonTrip = async (driverId, tripId, reason = null, { system = false } = {}) => {
   // Moderation gate: suspended/banned drivers cannot abandon trips. System
-  // lifecycle sweeps (tripExpiryService) bypass it — a stopped account must
+  // lifecycle sweeps (tripExpiryService) bypass it â€” a stopped account must
   // not keep its live trips running forever when the inventory sweep failed.
   if (!system) await loadOperationalUser(driverId);
   const trip = await Trip.findByPk(tripId);
@@ -1862,7 +1862,7 @@ const abandonTrip = async (driverId, tripId, reason = null, { system = false } =
 };
 
 /**
- * Complete a trip (US3). Deducts the commission (total paid fare × current
+ * Complete a trip (US3). Deducts the commission (total paid fare Ã— current
  * plan rate) FIFO from the active plans and marks the trip completed. If the
  * deduction pushes the driver into debt their trips are blocked.
  */
@@ -1900,7 +1900,7 @@ const completeTrip = async (driverId, tripId) => {
   try {
     realtimeService.emitToRoom(`trip:${trip.id}`, 'tracking:ended', { trip_id: trip.id, reason: 'completed' });
   } catch (_err) {
-    // socket layer offline (e.g. tests) — ignore
+    // socket layer offline (e.g. tests) â€” ignore
   }
 
   // Finalize confirmed bookings: only passengers actually picked up count as
@@ -2133,7 +2133,7 @@ const confirmTripPassengers = async (driverId, tripId, confirmations) => {
         passenger_ended_at: booking.passengerEndedAt || null,
       });
     } catch (_err) {
-      // socket layer offline (e.g. tests) — ignore
+      // socket layer offline (e.g. tests) â€” ignore
     }
   }
 
@@ -2235,7 +2235,7 @@ async function replaceTripStops(driverId, tripId, stops) {
     const fresh = await Trip.findByPk(trip.id, { attributes: ['routeVersion'] });
     realtimeService.emitToRoom(`trip:${trip.id}`, 'tracking:route_updated', { route_version: fresh.routeVersion });
   } catch (_err) {
-    // socket layer offline (e.g. tests) — ignore
+    // socket layer offline (e.g. tests) â€” ignore
   }
   trackTripMutation({ action: 'trip.stops_replaced', driverId, tripId: trip.id, payload: { stops: records.length, route_status: routeStatus } });
   await tripEventService.record({
@@ -2250,7 +2250,7 @@ async function replaceTripStops(driverId, tripId, stops) {
 
 /**
  * Planned route view (API5 driver/admin, API11 support read-only).
- * Passengers never see other pickups here — use the booking-scoped view (API9).
+ * Passengers never see other pickups here â€” use the booking-scoped view (API9).
  * Phone numbers are never included; names are first-name only (O7/masking).
  */
 async function getTripRoute(requesterId, requesterRole, tripId, { audited = false } = {}) {
@@ -2304,7 +2304,7 @@ async function getTripRoute(requesterId, requesterRole, tripId, { audited = fals
 
 /**
  * Driver marks one booked pickup arrived/picked_up/missed (API8).
- * : picked_up notifies via socket only — the passenger is in the car.
+ * : picked_up notifies via socket only â€” the passenger is in the car.
  */
 async function setPickupStatus(driverId, tripId, bookingId, status) {
   const trip = await Trip.findByPk(tripId, { attributes: ['id', 'driverId', 'originCity', 'destinationCity'] });
@@ -2327,7 +2327,7 @@ async function setPickupStatus(driverId, tripId, bookingId, status) {
     patch.completedAt = now;
     patch.paymentStatus = 'paid_cash';
   }
-  // : missed touches pickup_status ONLY — booking.status stays CONFIRMED
+  // : missed touches pickup_status ONLY â€” booking.status stays CONFIRMED
   // so the driver no-show rate (expiry-driven NO_SHOW rows) is never polluted
   // by passenger misses. Passenger-side no-show tracking is out of scope.
   await booking.update(patch);
@@ -2363,7 +2363,7 @@ async function setPickupStatus(driverId, tripId, bookingId, status) {
   try {
     realtimeService.emitToRoom(`trip:${tripId}`, 'tracking:pickup_status', { trip_id: tripId, booking_id: booking.id, state: status });
   } catch (_err) {
-    // socket layer offline (e.g. tests) — ignore
+    // socket layer offline (e.g. tests) â€” ignore
   }
   if (booking.passenger && (status === 'arrived' || status === 'missed')) {
     try {
@@ -2420,7 +2420,7 @@ async function getBookingRoute(requesterId, requesterRole, bookingId) {
 /**
  * Recorded path view (GET /trips/:id/route/actual + admin actual endpoint).
  * Participants get planned + recorded (null until compacted); staff are
- * refused until completion — no live snooping through the history door.
+ * refused until completion â€” no live snooping through the history door.
  */
 async function getTripActual(requesterId, requesterRole, tripId) {
   const trip = await Trip.findByPk(tripId);
@@ -2451,7 +2451,7 @@ async function getTripActual(requesterId, requesterRole, tripId) {
 }
 
 /**
- * Lean passenger list for one of the driver's own trips — shaped for
+ * Lean passenger list for one of the driver's own trips â€” shaped for
  * client-side pickers/dropdowns (e.g. rate-a-passenger after completion).
  * Defaults to CONFIRMED + COMPLETED bookings; `status` narrows to one.
  */

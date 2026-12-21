@@ -1,4 +1,4 @@
-// @ts-nocheck
+﻿// @ts-nocheck
 import { Op } from 'sequelize';
 import { DeletionRequest, User } from '../Models';
 import ApiError from '../utils/ApiError';
@@ -48,12 +48,12 @@ async function alertAdminsOfNewDeletionRequest({ driverId, fullName, phone }) {
 }
 
 /**
- * Record a reviewed deletion request — nothing is erased here (spec 010).
+ * Record a reviewed deletion request â€” nothing is erased here (spec 010).
  * Clears the FCM token so push delivery stops immediately.
  */
 async function requestDeletion(userId, { reason = null, confirmation = false } = {}) {
     const user = await loadDriverUser(userId);
-    ensureOperational(user);
+    await ensureOperational(user);
 
     if (confirmation !== true) {
         throw ApiErrors.validation('CONFIRMATION_IS_REQUIRED_TO_REQUEST_ACCOUNT_DELETION');
@@ -109,7 +109,7 @@ async function requestDeletion(userId, { reason = null, confirmation = false } =
 /** Self-service cancel of a pending deletion request (clarification Q3). */
 async function cancelDeletionRequest(userId) {
     const user = await loadDriverUser(userId);
-    ensureOperational(user);
+    await ensureOperational(user);
 
     const pending = await DeletionRequest.findOne({
         where: { userId: user.id, status: 'pending' },
@@ -239,8 +239,8 @@ async function review(actorId, requestId, { status, review_notes: reviewNotes = 
             await notificationService.sendToUser(user, 'ADMIN_NOTICE', {
                 channels: ['in_app', 'push'],
                 vars: {
-                    title: 'تم رفض طلب حذف الحساب',
-                    body: `تمت مراجعة طلب حذف حسابك ورفضه.${note ? ` الملاحظات: ${note}` : ''}`,
+                    title: 'ØªÙ… Ø±ÙØ¶ Ø·Ù„Ø¨ Ø­Ø°Ù Ø§Ù„Ø­Ø³Ø§Ø¨',
+                    body: `ØªÙ…Øª Ù…Ø±Ø§Ø¬Ø¹Ø© Ø·Ù„Ø¨ Ø­Ø°Ù Ø­Ø³Ø§Ø¨Ùƒ ÙˆØ±ÙØ¶Ù‡.${note ? ` Ø§Ù„Ù…Ù„Ø§Ø­Ø¸Ø§Øª: ${note}` : ''}`,
                 },
                 data: { deletion_request_id: request.id, status },
             });

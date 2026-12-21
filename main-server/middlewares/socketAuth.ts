@@ -3,6 +3,7 @@ import { Socket } from 'socket.io';
 import { ExtendedError } from 'socket.io/dist/namespace';
 import { isAccessTokenBlacklisted } from '../Services/authService';
 import { authError } from '../utils/socketAck';
+import { blockedAccountError } from '../utils/userAccess';
 
 const JWT_SECRET: string = process.env.JWT_SECRET || 'dev-secret-change-in-production';
 
@@ -77,7 +78,11 @@ async function socketAuth(socket: Socket, next: (err?: ExtendedError) => void): 
       return next(authError('USER_NOT_FOUND', 'User no longer exists.') as ExtendedError);
     }
     if (user.status === 'banned' || user.status === 'suspended') {
-      return next(authError('ACCOUNT_SUSPENDED', 'Account is banned or suspended.') as ExtendedError);
+      // Specific handshake rejection: carries the reason the admin wrote
+      // (penalty reason + details) and the lift date for timed suspensions.
+      const blockError = await blockedAccountError({ id: user.id, status: user.status });
+      const resolved = blockError?.resolvedMessage() ?? 'Account is banned or suspended.';
+      return next(authError('ACCOUNT_SUSPENDED', resolved) as ExtendedError);
     }
 
     (socket.data as AuthenticatedSocketData).user = {
