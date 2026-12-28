@@ -41,7 +41,9 @@ async function aggregate(driverId, { period = 'month', from, to } = {}) {
   const rows = await Booking.findAll({
     attributes: [
       [bucketExpr, 'bucket'],
-      [sequelize.fn('SUM', sequelize.col('Booking.agreed_fare')), 'earnings'],
+      // agreed_fare is the PER-SEAT fare; the actual earnings are
+      // per-seat × booked seats (multi-seat bookings pay per seat).
+      [sequelize.literal('SUM("Booking"."agreed_fare" * COALESCE("Booking"."seats_booked", 1))'), 'earnings'],
       [sequelize.fn('COUNT', sequelize.fn('DISTINCT', sequelize.col('Booking.trip_id'))), 'trips'],
     ],
     include: [

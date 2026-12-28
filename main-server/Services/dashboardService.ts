@@ -61,9 +61,10 @@ const getDashboard = async (driverId) => {
     where: { driverId, status: TRIP_STATUS.COMPLETED },
   });
 
-  // Monthly earnings
+  // Monthly earnings — agreed_fare is per-seat, so a booking that took N
+  // seats earned agreed_fare × N (same convention as the admin dashboard).
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const monthlyEarnings = await Booking.sum('agreedFare', {
+  const earningsRows = await Booking.findAll({
     include: [
       {
         model: Trip,
@@ -76,7 +77,12 @@ const getDashboard = async (driverId) => {
       status: 'confirmed',
       createdat: { [Op.gte]: monthStart },
     },
+    attributes: ['agreedFare', 'seatsBooked'],
   });
+  const monthlyEarnings = earningsRows.reduce(
+    (sum, b) => sum + Number(b.agreedFare) * (Number(b.seatsBooked) || 1),
+    0
+  );
 
   // Average rating
   const ratingResult = await Rating.findOne({

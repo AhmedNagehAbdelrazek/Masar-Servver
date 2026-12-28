@@ -36,6 +36,10 @@ async function getGatingSnapshot(driverId, farePerSeat) {
 
 /**
  * Compute total paid fare for a trip (confirmed/completed bookings).
+ * `agreed_fare` is the PER-SEAT fare (validated against trip.farePerSeat at
+ * booking time), so a booking that took N seats actually paid
+ * agreed_fare × N — a multi-seat passenger must contribute every seat to the
+ * commission base, not just one.
  */
 async function getTotalFare(tripId) {
   const bookings = await Booking.findAll({
@@ -43,9 +47,9 @@ async function getTotalFare(tripId) {
       tripId,
       status: { [Op.in]: [BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.COMPLETED] },
     },
-    attributes: ['agreedFare'],
+    attributes: ['agreedFare', 'seatsBooked'],
   });
-  return round(bookings.reduce((sum, b) => sum + Number(b.agreedFare), 0));
+  return round(bookings.reduce((sum, b) => sum + Number(b.agreedFare) * (Number(b.seatsBooked) || 1), 0));
 }
 
 /**
