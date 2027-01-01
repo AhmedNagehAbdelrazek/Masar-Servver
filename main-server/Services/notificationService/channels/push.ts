@@ -99,7 +99,10 @@ async function send(user, message, data = {}) {
       },
       data: type ? { ...stringifyData(data), type } : stringifyData(data),
       android: { priority: 'high' },
-      apns: { headers: { 'apns-priority': '10' } },
+      apns: {
+        headers: { 'apns-priority': '10' },
+        payload: { aps: { 'content-available': 1, sound: 'default' } },
+      },
     });
     return true;
   } catch (err) {
